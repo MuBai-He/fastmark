@@ -1,0 +1,95 @@
+use crate::{
+    document::Document,
+    markdown::{self, Rendered},
+};
+use std::{
+    ffi::{CStr, CString, OsStr, c_char},
+    os::unix::ffi::OsStrExt,
+    path::Path,
+    slice,
+};
+
+fn owned(text: String) -> *mut c_char {
+    CString::new(text).unwrap().into_raw()
+}
+unsafe fn path<'a>(p: *const c_char) -> &'a Path {
+    Path::new(OsStr::from_bytes(unsafe { CStr::from_ptr(p) }.to_bytes()))
+}
+unsafe fn utf8<'a>(p: *const c_char, len: usize) -> &'a str {
+    // QByteArray inputs here are built with QString::toUtf8().
+    unsafe { std::str::from_utf8_unchecked(slice::from_raw_parts(p.cast(), len)) }
+}
+#[unsafe(no_mangle)]
+extern "C" fn leaf_document_new() -> *mut Document {
+    Box::into_raw(Box::default())
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn leaf_document_free(p: *mut Document) {
+    drop(unsafe { Box::from_raw(p) });
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn leaf_string_free(p: *mut c_char) {
+    drop(unsafe { CString::from_raw(p) });
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn leaf_open(doc: &mut Document, p: *const c_char) -> *mut c_char {
+    let json = match Document::open(unsafe { path(p) }) {
+        Ok((next, text)) => {
+            *doc = next;
+            serde_json::json!({"text":text})
+        }
+        Err(e) => serde_json::json!({"error":e.to_string()}),
+    };
+    owned(json.to_string())
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn leaf_save(
+    doc: &mut Document,
+    p: *const c_char,
+    text: *const c_char,
+    len: usize,
+) -> *mut c_char {
+    match doc.save(unsafe { path(p) }, unsafe { utf8(text, len) }) {
+        Ok(()) => std::ptr::null_mut(),
+        Err(e) => owned(e.to_string()),
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn leaf_render(p: *const c_char, len: usize) -> *mut Rendered {
+    Box::into_raw(Box::new(markdown::render(unsafe { utf8(p, len) })))
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn leaf_render_free(p: *mut Rendered) {
+    drop(unsafe { Box::from_raw(p) });
+}
+#[unsafe(no_mangle)]
+extern "C" fn leaf_patch(
+    old: Option<&Rendered>,
+    new: &Rendered,
+    id: u64,
+    reset: bool,
+) -> *mut c_char {
+    let old = old.map_or(&[][..], |p| p.blocks.as_slice());
+    let (start, remove, end) = if reset {
+        (0, old.len(), new.blocks.len())
+    } else {
+        markdown::changed_range(old, &new.blocks)
+    };
+    if !reset && start == end && remove == 0 {
+        return std::ptr::null_mut();
+    }
+    let blocks = serde_json::to_string(&new.blocks[start..end]).unwrap();
+    owned(format!(
+        "window.patchDocument({start},{remove},{blocks},{id},{reset});true"
+    ))
+}
+#[unsafe(no_mangle)]
+extern "C" fn leaf_block_at(doc: &Rendered, line: usize, fraction: &mut f64) -> usize {
+    let ends = &doc.lines;
+    let i = ends.partition_point(|n| *n <= line).saturating_sub(1);
+    let start = ends.get(i).copied().unwrap_or(0);
+    let end = ends.get(i + 1).copied().unwrap_or(start + 1);
+    *fraction =
+        (line.saturating_sub(start) as f64 / end.saturating_sub(start).max(1) as f64).min(1.0);
+    i
+}

@@ -1,0 +1,52 @@
+mod bridge;
+mod document;
+mod markdown;
+
+use std::{
+    ffi::{CString, c_char},
+    os::unix::ffi::OsStrExt,
+    process::ExitCode,
+};
+unsafe extern "C" {
+    fn leaf_kde_run(program: *mut c_char, file: *const c_char, software: bool) -> i32;
+}
+
+fn main() -> ExitCode {
+    let mut path = None;
+    let mut literal = false;
+    let mut software = false;
+    let usage = "用法: leafmark [--software-rendering] [--] [文件.md]";
+    for arg in std::env::args_os().skip(1) {
+        if !literal && arg == "--" {
+            literal = true;
+            continue;
+        }
+        if !literal && arg == "--software-rendering" {
+            software = true;
+            continue;
+        }
+        if !literal && (arg == "-h" || arg == "--help") {
+            println!("Leafmark — KDE Markdown 编辑器\n{usage}");
+            return ExitCode::SUCCESS;
+        }
+        if (!literal && arg.as_bytes().starts_with(b"-")) || path.is_some() {
+            eprintln!("{usage}");
+            return ExitCode::FAILURE;
+        }
+        path = Some(CString::new(arg.as_bytes()).unwrap());
+    }
+    let mut program = CString::new(std::env::args_os().next().unwrap_or_default().as_bytes())
+        .unwrap()
+        .into_bytes_with_nul();
+    let code = unsafe {
+        leaf_kde_run(
+            program.as_mut_ptr().cast(),
+            path.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
+            software,
+        )
+    };
+    ExitCode::from(code as u8)
+}
+
+#[cfg(test)]
+mod ui_test;
