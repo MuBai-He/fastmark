@@ -15,7 +15,8 @@ class SyntaxHighlighter;
 class SourceEdit final : public QPlainTextEdit {
   public:
     using QPlainTextEdit::QPlainTextEdit;
-    int firstLine() const;
+    double firstLine() const;
+    void scrollToLine(double line);
     QString markdownText() const;
 };
 
@@ -42,5 +43,5 @@ class Editor final : public KMainWindow {
     KSyntaxHighlighting::SyntaxHighlighter *highlight = nullptr;
     QLabel *position;
     QString path;
-    bool follow = true;
+    bool follow = true, applyingScroll = false;
 };

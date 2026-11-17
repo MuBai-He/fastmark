@@ -84,12 +84,22 @@ extern "C" fn leaf_patch(
     ))
 }
 #[unsafe(no_mangle)]
-extern "C" fn leaf_block_at(doc: &Rendered, line: usize, fraction: &mut f64) -> usize {
-    let ends = &doc.lines;
-    let i = ends.partition_point(|n| *n <= line).saturating_sub(1);
-    let start = ends.get(i).copied().unwrap_or(0);
-    let end = ends.get(i + 1).copied().unwrap_or(start + 1);
-    *fraction =
-        (line.saturating_sub(start) as f64 / end.saturating_sub(start).max(1) as f64).min(1.0);
+extern "C" fn leaf_block_at(doc: &Rendered, line: f64, fraction: &mut f64) -> usize {
+    if line >= doc.line_count as f64 || doc.lines.is_empty() {
+        *fraction = 0.0;
+        return doc.lines.len();
+    }
+    let i = doc
+        .lines
+        .partition_point(|r| r.start as f64 <= line)
+        .saturating_sub(1);
+    let range = &doc.lines[i];
+    *fraction = ((line - range.start as f64) / range.len().max(1) as f64).clamp(0.0, 1.0);
     i
+}
+#[unsafe(no_mangle)]
+extern "C" fn leaf_line_at(doc: &Rendered, index: usize, fraction: f64) -> f64 {
+    doc.lines.get(index).map_or(doc.line_count as f64, |range| {
+        range.start as f64 + fraction * range.len() as f64
+    })
 }

@@ -37,6 +37,7 @@ window.patchDocument = function(start, remove, blocks, documentId, reset) {
     // Remember the first surviving visible block when edits above it change height.
     const anchor = document.elementFromPoint(article.getBoundingClientRect().left + article.clientWidth / 2, 1)?.closest(".block");
     const before = anchor?.getBoundingClientRect().top;
+    clearScrollAnchor();
     if (reset) {
         nearbyMath.disconnect();
         article.replaceChildren();
@@ -73,10 +74,43 @@ window.patchDocument = function(start, remove, blocks, documentId, reset) {
     else if (anchor?.isConnected) window.scrollBy(0, anchor.getBoundingClientRect().top - before);
 };
 
-window.followBlock = function(index, fraction) {
+// Both panes use the top visible Markdown block and progress through that block.
+let sourceAnchor = null;
+let appliedY = null;
+function clearScrollAnchor() {
+    sourceAnchor = null;
+    appliedY = null;
+}
+function followBlock(index, fraction) {
     const block = article.children[index];
-    if (!block) return;
-    const rect = block.getBoundingClientRect();
-    const y = index === 0 && fraction === 0 ? 0 : window.scrollY + rect.top + rect.height * fraction;
+    let y = 0;
+    if (!block) y = document.documentElement.scrollHeight;
+    else if (index || fraction) {
+        const rect = block.getBoundingClientRect();
+        y = scrollY + rect.top + rect.height * fraction;
+    }
     window.scrollTo(0, y);
-};
+    sourceAnchor = [index, fraction];
+    appliedY = scrollY; // The browser clamps and rounds the requested position.
+}
+
+function scrollAnchor(force) {
+    if (!force && appliedY === scrollY) return null;
+    clearScrollAnchor();
+    const blocks = article.children;
+    if (!blocks.length || scrollY <= 0) return [-1, 0];
+    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 1) return [blocks.length, 0];
+    let lo = 0, hi = blocks.length - 1;
+    while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (blocks[mid].getBoundingClientRect().bottom <= 0) lo = mid + 1;
+        else hi = mid;
+    }
+    const rect = blocks[lo].getBoundingClientRect();
+    return [lo, Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height)))];
+}
+
+// Lazy formula layout and image loads can change a target's height after a jump.
+new ResizeObserver(() => {
+    if (sourceAnchor && appliedY === scrollY) followBlock(...sourceAnchor);
+}).observe(article);

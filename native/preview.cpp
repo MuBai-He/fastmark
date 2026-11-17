@@ -105,6 +105,7 @@ Preview::Preview(QWebEngineProfile &profile, std::function<QString()> getSource,
             launch();
         }
     });
+    connect(page(), &QWebEnginePage::scrollPositionChanged, this, [this] { readScroll(); });
     load(home);
 }
 
@@ -126,6 +127,8 @@ void Preview::updateColors() {
 }
 
 void Preview::setDocument(const QString &path) {
+    pendingLine.reset();
+    pendingRead.reset();
     assets->id = ++documentId;
     assets->directory = path.isEmpty() ? QString() : QFileInfo(path).canonicalPath();
     edited();
@@ -192,14 +195,58 @@ void Preview::finish() {
 void Preview::acknowledge(const Parsed &next, quint64 id) {
     shown = next;
     shownId = id;
+    shownRevision = parsingRevision;
     busy = false;
+    if (shownRevision == revision) {
+        if (pendingLine)
+            follow(*pendingLine);
+        else if (pendingRead)
+            readScroll(*pendingRead);
+    }
     launch();
 }
 
-void Preview::follow(int sourceLine) {
-    if (!active || !shown || shownId != documentId || !ready)
+void Preview::setScrollSync(bool enabled) {
+    scrollSync = enabled;
+    ++scrollRequest;
+    pendingLine.reset();
+    pendingRead.reset();
+    if (!enabled && ready)
+        page()->runJavaScript("clearScrollAnchor()");
+}
+
+void Preview::follow(double sourceLine) {
+    if (!scrollSync)
         return;
+    ++scrollRequest;
+    pendingRead.reset();
+    if (!shown || shownId != documentId || shownRevision != revision || busy) {
+        pendingLine = sourceLine;
+        return;
+    }
+    pendingLine.reset();
     double fraction;
-    auto index = leaf_block_at(shown.get(), size_t(qMax(sourceLine, 0)), &fraction);
-    page()->runJavaScript(QString("window.followBlock(%1,%2)").arg(index).arg(fraction, 0, 'g', 6));
+    auto index = leaf_block_at(shown.get(), sourceLine, &fraction);
+    page()->runJavaScript(QString("followBlock(%1,%2)").arg(index).arg(fraction, 0, 'g', 12));
+}
+
+void Preview::readScroll(bool force) {
+    if (!scrollSync)
+        return;
+    if (!shown || shownId != documentId || shownRevision != revision || busy) {
+        pendingRead = force || pendingRead.value_or(false);
+        return;
+    }
+    pendingRead.reset();
+    const auto request = scrollRequest;
+    page()->runJavaScript(force ? "scrollAnchor(true)" : "scrollAnchor(false)",
+                          [self = QPointer<Preview>(this), request, rev = revision](const QVariant &value) {
+        if (!self || self->scrollRequest != request || self->revision != rev)
+            return;
+        const auto anchor = value.toList();
+        if (anchor.size() == 2) {
+            const int index = anchor[0].toInt();
+            emit self->scrolledToLine(index < 0 ? 0 : leaf_line_at(self->shown.get(), index, anchor[1].toDouble()));
+        }
+    });
 }

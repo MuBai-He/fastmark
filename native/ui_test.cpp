@@ -50,14 +50,14 @@ static void until(Preview *v, const QString &expr) {
             return;
         tick(10);
     }
-    qWarning() << "Timed out:" << expr << evaluate(v, "document.body?.innerText?.slice(0,200)");
+    std::fprintf(stderr, "Timed out waiting for %s\n", qPrintable(expr));
     throw std::runtime_error("preview condition timed out");
 }
 static void writeFile(const QString &path, const QByteArray &bytes) {
     QFile f(path);
     require(f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size(), "write fixture");
 }
-extern "C" int leaf_kde_test(bool software) {
+extern "C" int leaf_kde_test(bool software, const char *longExample) {
     prepareQt(software);
     char name[] = "leafmark-test";
     int argc = 1;
@@ -126,6 +126,22 @@ extern "C" int leaf_kde_test(bool software) {
             }
         }
         auto bar = window.source->verticalScrollBar();
+        require(window.source->firstLine() > 50, "preview scroll did not move the editor");
+        const auto selection = window.source->textCursor();
+        evaluate(view, "window.scrollTo(0, document.documentElement.scrollHeight)");
+        tick(250);
+        require(bar->value() == bar->maximum(), "preview end did not reach source end");
+        require(window.source->textCursor() == selection, "scrolling moved the insertion point");
+        evaluate(view, "window.scrollTo(0,0)");
+        tick(200);
+        require(bar->value() == bar->minimum(), "preview top did not reach source top");
+        auto *sync = window.findChild<QAction *>("syncScroll");
+        sync->setChecked(false);
+        evaluate(view, "window.scrollBy(0,900)");
+        tick(100);
+        require(bar->value() == bar->minimum(), "disabled sync moved the editor");
+        sync->setChecked(true);
+        until(view, "scrollY === 0");
         bar->setValue(int(bar->maximum() * 0.6));
         until(view, "scrollY > document.documentElement.scrollHeight * 0.4");
         window.findChild<QAction *>("mode0")->trigger();
@@ -139,13 +155,46 @@ extern "C" int leaf_kde_test(bool software) {
         require(saved.readAll().endsWith("last edit hidden edit\xc2\xa0✓"), "UTF-8 round trip");
         window.findChild<QAction *>("mode2")->trigger();
         require(!window.source->isVisible() && view->isVisible(), "preview-only mode");
+        evaluate(view, "scrollTo(0,0)");
+        window.setMode(1);
+        tick(200);
+        require(bar->value() == bar->minimum(), "return from preview-only lost the reading position");
+        window.setMode(2);
         const auto other = dir.filePath("other.md");
         writeFile(other, "# New page");
         window.openPath(other);
         until(view, "document.querySelector('h1')?.textContent === 'New page' && scrollY === 0");
+        window.setMode(1);
+        window.openPath(QFile::decodeName(longExample));
+        until(view, "document.querySelector('h1')?.textContent === '长文综合测试' && !!document.querySelector('.katex')");
+        evaluate(view, "Array.from(document.querySelectorAll('h3')).find(h=>h.textContent.includes('LM-MIDDLE')).scrollIntoView()");
+        tick(500);
+        const int middle = window.source->document()->find("LM-MIDDLE").blockNumber();
+        require(middle > 30000 && qAbs(window.source->firstLine() - middle) < 4, "middle checkpoint mismatch");
+        // A single logical source line covers multiple screens in this paragraph.
+        evaluate(view, "window.tall = Array.from(document.querySelectorAll('p')).find(p=>p.textContent.startsWith('采样 001')).parentElement;"
+                       "tall.scrollIntoView()");
+        until(view, "tall.querySelector('.katex') !== null");
+        evaluate(view, "scrollBy(0,tall.getBoundingClientRect().top + tall.offsetHeight * 0.45)");
+        tick(250);
+        const int tallLine = window.source->document()->find("采样 001 的归一化权重").blockNumber();
+        require(qAbs(window.source->firstLine() - (tallLine + 0.45)) < 0.08, "lost soft-wrap position");
+        bar->setValue(bar->value() + 5);
+        tick(200);
+        const double previewFraction = evaluate(view, "-tall.getBoundingClientRect().top / tall.offsetHeight").toDouble();
+        require(qAbs(previewFraction - (window.source->firstLine() - tallLine)) < 0.02, "wrapped line did not follow back");
+        auto endCursor = window.source->textCursor();
+        endCursor.movePosition(QTextCursor::End);
+        window.source->setTextCursor(endCursor);
+        const int sourceEnd = bar->value();
+        until(view, "scrollY + innerHeight >= document.documentElement.scrollHeight - 2");
+        tick(300);
+        require(evaluate(view, "scrollY + innerHeight >= document.documentElement.scrollHeight - 2").toBool(),
+                "lost bottom alignment after math layout");
+        require(bar->value() == sourceEnd, "feedback displaced the source");
         return 0;
     } catch (const std::exception &err) {
-        qWarning() << err.what();
+        std::fprintf(stderr, "%s\n", err.what());
         return 1;
     }
 }

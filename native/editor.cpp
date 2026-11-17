@@ -14,13 +14,34 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QScrollBar>
+#include <QScopedValueRollback>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTextBlock>
 #include <QWebEngineProfile>
 
-int SourceEdit::firstLine() const {
-    return firstVisibleBlock().blockNumber();
+double SourceEdit::firstLine() const {
+    auto *bar = verticalScrollBar();
+    if (bar->value() == bar->minimum())
+        return 0;
+    // Ctrl+End can expose the last line without consuming the bottom document margin.
+    if (bar->value() == bar->maximum() || cursorForPosition(viewport()->rect().bottomRight()).atEnd())
+        return document()->blockCount();
+    const auto block = firstVisibleBlock();
+    return block.blockNumber() + double(bar->value() - block.firstLineNumber()) / qMax(1, block.lineCount());
+}
+
+void SourceEdit::scrollToLine(double line) {
+    auto *bar = verticalScrollBar();
+    if (line >= document()->blockCount()) {
+        bar->setValue(bar->maximum());
+    } else {
+        auto block = document()->findBlockByNumber(int(line));
+        if (!block.isValid())
+            return;
+        blockBoundingRect(block); // Resolve soft wraps before using visual line numbers.
+        bar->setValue(block.firstLineNumber() + int((line - block.blockNumber()) * block.lineCount()));
+    }
 }
 
 QString SourceEdit::markdownText() const {
@@ -100,20 +121,23 @@ Editor::Editor(QWebEngineProfile &profile) {
         toolbar->addAction(action);
     }
     viewMenu->addSeparator();
-    auto tracking = viewMenu->addAction("预览跟随编辑区滚动");
+    auto tracking = viewMenu->addAction("双栏同步滚动");
+    tracking->setObjectName("syncScroll");
     tracking->setCheckable(true);
     tracking->setChecked(true);
-    connect(tracking, &QAction::toggled, this, [this](bool value) { follow = value; });
-    auto scrollTimer = new QTimer(this);
-    scrollTimer->setSingleShot(true);
-    scrollTimer->setInterval(16);
-    connect(source->verticalScrollBar(), &QScrollBar::valueChanged, this, [this, scrollTimer] {
-        if (follow && !scrollTimer->isActive())
-            scrollTimer->start();
-    });
-    connect(scrollTimer, &QTimer::timeout, this, [this] {
-        if (follow && source->isVisible())
+    connect(tracking, &QAction::toggled, this, [this](bool enabled) {
+        follow = enabled;
+        preview->setScrollSync(follow && source->isVisible() && preview->isVisible());
+        if (follow)
             preview->follow(source->firstLine());
+    });
+    connect(source->verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+        if (!applyingScroll)
+            preview->follow(source->firstLine());
+    });
+    connect(preview, &Preview::scrolledToLine, this, [this](double line) {
+        QScopedValueRollback guard(applyingScroll, true);
+        source->scrollToLine(line);
     });
     position = new QLabel;
     position->setContentsMargins(8, 0, 8, 0);
@@ -146,9 +170,18 @@ void Editor::changeEvent(QEvent *e) {
         colors();
 }
 void Editor::setMode(int mode) {
+    const bool fromPreview = source->isHidden();
+    preview->setScrollSync(false);
     source->setVisible(mode != 2);
     preview->setActive(mode != 0);
     preview->setVisible(mode != 0);
+    if (mode == 1 && follow) {
+        preview->setScrollSync(true);
+        if (fromPreview)
+            preview->readScroll(true);
+        else
+            preview->follow(source->firstLine());
+    }
     if (mode == 2)
         preview->setFocus();
     else

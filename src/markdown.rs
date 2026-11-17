@@ -5,7 +5,8 @@ const BOUNDARY: &str = "<!--leafmark:block-->";
 #[derive(Default)]
 pub struct Rendered {
     pub blocks: Vec<String>,
-    pub lines: Vec<usize>,
+    pub lines: Vec<std::ops::Range<usize>>,
+    pub line_count: usize,
 }
 pub fn render(source: &str) -> Rendered {
     let options = Options::ENABLE_TABLES
@@ -17,12 +18,13 @@ pub fn render(source: &str) -> Rendered {
     let mut depth = 0usize;
     // One HTML writer for the document keeps footnote numbering consistent across blocks.
     let line_breaks: Vec<_> = source.match_indices('\n').map(|(i, _)| i).collect();
-    let mut starts = Vec::new();
+    let mut ranges = Vec::new();
+    let mut start = 0;
     let events = Parser::new_ext(source, options)
         .into_offset_iter()
         .flat_map(|(event, range)| {
             if depth == 0 {
-                starts.push(line_breaks.partition_point(|offset| *offset < range.start));
+                start = line_breaks.partition_point(|offset| *offset < range.start);
             }
             match &event {
                 Event::Start(_) => depth += 1,
@@ -33,18 +35,27 @@ pub fn render(source: &str) -> Rendered {
                 Event::Html(text) | Event::InlineHtml(text) => Event::Text(text),
                 other => other,
             };
-            let boundary = (depth == 0).then(|| Event::Html(BOUNDARY.into()));
+            let boundary = (depth == 0).then(|| {
+                let end = source[..range.end].trim_end_matches(['\n', '\r']).len();
+                let last = line_breaks.partition_point(|offset| *offset < end);
+                ranges.push(start..last + 1);
+                Event::Html(BOUNDARY.into())
+            });
             [Some(safe), boundary].into_iter().flatten()
         });
     let mut rendered = String::with_capacity(source.len());
     html::push_html(&mut rendered, events);
-    let (lines, blocks) = starts
+    let (lines, blocks) = ranges
         .into_iter()
         .zip(rendered.split(BOUNDARY))
         .filter(|(_, s)| !s.trim().is_empty())
         .map(|(line, s)| (line, s.to_owned()))
         .unzip();
-    Rendered { blocks, lines }
+    Rendered {
+        blocks,
+        lines,
+        line_count: line_breaks.len() + 1,
+    }
 }
 
 pub fn changed_range(old: &[String], new: &[String]) -> (usize, usize, usize) {
@@ -66,7 +77,10 @@ mod tests {
     }
     #[test]
     fn source_lines_follow_top_level_blocks() {
-        assert_eq!(render("# 中文\n\n- one\n- two\n\nend").lines, [0, 2, 5]);
+        assert_eq!(
+            render("# 中文\n\n- one\n- two\n\nend").lines,
+            [0..1, 2..4, 5..6]
+        );
     }
     #[test]
     fn markdown_and_math_contexts() {
