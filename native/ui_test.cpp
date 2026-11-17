@@ -4,14 +4,18 @@
 #include <QAction>
 #include <QApplication>
 #include <QDebug>
+#include <QDragEnterEvent>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QMessageBox>
+#include <QMimeData>
 #include <QScreen>
 #include <QScrollBar>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QWebEngineProfile>
+#include <QWindow>
 #include <cstdio>
 #include <stdexcept>
 
@@ -57,6 +61,20 @@ static void writeFile(const QString &path, const QByteArray &bytes) {
     QFile f(path);
     require(f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size(), "write fixture");
 }
+static bool dropFiles(QWidget *target, const QList<QUrl> &urls) {
+    auto *window = target->window();
+    const QPoint point = target->mapTo(window, target->rect().center());
+    QMimeData mime;
+    mime.setUrls(urls);
+    const auto actions = Qt::CopyAction | Qt::MoveAction;
+    QDragEnterEvent enter(point, actions, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(window->windowHandle(), &enter);
+    if (!enter.isAccepted())
+        return false;
+    QDropEvent drop(point, actions, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(window->windowHandle(), &drop);
+    return drop.isAccepted() && drop.dropAction() == Qt::CopyAction;
+}
 extern "C" int leaf_kde_test(bool software, const char *longExample) {
     prepareQt(software);
     char name[] = "leafmark-test";
@@ -82,6 +100,7 @@ extern "C" int leaf_kde_test(bool software, const char *longExample) {
             R"(<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="5"/></svg>)");
         QElapsedTimer timer;
         timer.start();
+        require(!window.source->document()->isModified(), "empty window started with unsaved changes");
         window.openPath(path);
         auto *view = window.preview;
         until(view, "!!document.querySelector('.katex') && !!document.querySelector('table') && "
@@ -160,12 +179,26 @@ extern "C" int leaf_kde_test(bool software, const char *longExample) {
         tick(200);
         require(bar->value() == bar->minimum(), "return from preview-only lost the reading position");
         window.setMode(2);
-        const auto other = dir.filePath("other.md");
+        const auto other = dir.filePath("第二份 笔记 #1.md");
         writeFile(other, "# New page");
-        window.openPath(other);
+        const auto url = QUrl::fromLocalFile(other);
+        require(!dropFiles(view, {url, QUrl::fromLocalFile(path)}), "multiple documents accepted");
+        require(!dropFiles(view, {QUrl::fromLocalFile(dir.path())}), "directory accepted");
+        require(dropFiles(view, {url}), "file drop on preview rejected");
         until(view, "document.querySelector('h1')?.textContent === 'New page' && scrollY === 0");
         window.setMode(1);
-        window.openPath(QFile::decodeName(longExample));
+        window.source->insertPlainText("draft ");
+        auto example = QUrl::fromLocalFile(QFile::decodeName(longExample));
+        require(dropFiles(window.source->viewport(), {example}), "file drop on editor rejected");
+        QTimer::singleShot(0, [] {
+            if (auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                prompt->done(QMessageBox::Cancel);
+        });
+        tick(100);
+        require(window.source->markdownText() == "draft # New page" && window.isWindowModified(),
+                "cancelled drop replaced the draft");
+        require(window.save(), "save draft");
+        require(dropFiles(window.source->viewport(), {example}), "long document drop rejected");
         until(view, "document.querySelector('h1')?.textContent === '长文综合测试' && !!document.querySelector('.katex')");
         evaluate(view, "Array.from(document.querySelectorAll('h3')).find(h=>h.textContent.includes('LM-MIDDLE')).scrollIntoView()");
         tick(500);

@@ -10,7 +10,7 @@ Linux 上的 KDE Markdown 编辑器。窗口和工具栏采用 KDE Frameworks 6�
 ./dist/leafmark examples/示例.md
 ```
 
-不带文件名会打开空白文档。工具栏可以切换编辑、双栏和预览，快捷键依次为 Ctrl+1、Ctrl+2、Ctrl+3。双栏模式下滚动任一侧，另一侧会跟随到对应的 Markdown 段落。可在“视图”菜单切换“双栏同步滚动”。
+不带文件名会打开空白文档。也可以从文件管理器把一个本地 Markdown 文件拖到窗口中打开。工具栏可以切换编辑、双栏和预览，快捷键依次为 Ctrl+1、Ctrl+2、Ctrl+3。双栏模式下滚动任一侧，另一侧会跟随到对应的 Markdown 段落。可在“视图”菜单切换“双栏同步滚动”。
 
 Ctrl+N 新建，Ctrl+O 打开，Ctrl+S 保存，Ctrl+Shift+S 另存为，Ctrl+Z 撤销，Ctrl+W 关闭。切换或关闭有修改的文档时，会提示保存、放弃或取消。
 

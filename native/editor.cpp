@@ -6,19 +6,24 @@
 #include <KToolBar>
 #include <QActionGroup>
 #include <QApplication>
+#include <QDropEvent>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QScrollBar>
 #include <QScopedValueRollback>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTextBlock>
 #include <QWebEngineProfile>
+#include <QWindow>
+#include <algorithm>
 
 double SourceEdit::firstLine() const {
     auto *bar = verticalScrollBar();
@@ -50,6 +55,7 @@ QString SourceEdit::markdownText() const {
 }
 
 Editor::Editor(QWebEngineProfile &profile) {
+    setAcceptDrops(true);
     resize(1100, 730);
     auto splitter = new QSplitter(this);
     source = new SourceEdit(splitter);
@@ -93,7 +99,7 @@ Editor::Editor(QWebEngineProfile &profile) {
     toolbar->addAction(add(fileMenu, "打开…", "document-open", QKeySequence::Open, [this] {
         const auto name = QFileDialog::getOpenFileName(
             this, "打开 Markdown 文件", path, "Markdown (*.md *.markdown *.mkd *.mdown);;所有文件 (*)");
-        if (!name.isEmpty() && allowReplace())
+        if (!name.isEmpty())
             openPath(name);
     }));
     toolbar->addAction(add(fileMenu, "保存", "document-save", QKeySequence::Save, [this] { save(); }));
@@ -151,6 +157,7 @@ Editor::Editor(QWebEngineProfile &profile) {
     connect(source, &QPlainTextEdit::textChanged, preview, &Preview::edited);
     connect(source->document(), &QTextDocument::modificationChanged, this, [this] { title(); });
     cursorChanged();
+    source->document()->setModified(false);
     title();
     source->setFocus();
 }
@@ -164,6 +171,36 @@ void Editor::colors() {
     if (preview)
         preview->updateColors();
 }
+void Editor::showEvent(QShowEvent *event) {
+    KMainWindow::showEvent(event);
+    // Catch file drops before the text editor or WebEngine consumes them.
+    windowHandle()->installEventFilter(this);
+}
+
+bool Editor::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() != QEvent::DragEnter && event->type() != QEvent::DragMove && event->type() != QEvent::Drop)
+        return KMainWindow::eventFilter(watched, event);
+    if (watched != windowHandle())
+        return KMainWindow::eventFilter(watched, event);
+
+    auto *drop = static_cast<QDropEvent *>(event);
+    const auto urls = drop->mimeData()->urls();
+    if (std::none_of(urls.cbegin(), urls.cend(), [](const QUrl &url) { return url.isLocalFile(); }))
+        return KMainWindow::eventFilter(watched, event);
+
+    drop->ignore();
+    if (urls.size() == 1 && drop->possibleActions().testFlag(Qt::CopyAction)) {
+        const QString file = urls.front().toLocalFile();
+        if (QFileInfo(file).isFile()) {
+            drop->setDropAction(Qt::CopyAction);
+            drop->accept();
+            if (event->type() == QEvent::Drop)
+                QTimer::singleShot(0, this, [this, file] { openPath(file); });
+        }
+    }
+    return true;
+}
+
 void Editor::changeEvent(QEvent *e) {
     KMainWindow::changeEvent(e);
     if (e->type() == QEvent::PaletteChange)
@@ -199,6 +236,8 @@ void Editor::install(const QString &name, const QString &text) {
     title();
 }
 void Editor::openPath(const QString &name) {
+    if (!allowReplace())
+        return;
     char *reply = leaf_open(doc.get(), QFile::encodeName(name).constData());
     const auto result = QJsonDocument::fromJson(QByteArray(reply)).object();
     leaf_string_free(reply);
