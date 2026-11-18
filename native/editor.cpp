@@ -22,7 +22,6 @@
 #include <QStatusBar>
 #include <QTextBlock>
 #include <QWebEngineProfile>
-#include <QWindow>
 #include <algorithm>
 
 double SourceEdit::firstLine() const {
@@ -56,6 +55,7 @@ QString SourceEdit::markdownText() const {
 
 Editor::Editor(QWebEngineProfile &profile) {
     setAcceptDrops(true);
+    qApp->installEventFilter(this);
     resize(1100, 730);
     auto splitter = new QSplitter(this);
     source = new SourceEdit(splitter);
@@ -171,16 +171,12 @@ void Editor::colors() {
     if (preview)
         preview->updateColors();
 }
-void Editor::showEvent(QShowEvent *event) {
-    KMainWindow::showEvent(event);
-    // Catch file drops before the text editor or WebEngine consumes them.
-    windowHandle()->installEventFilter(this);
-}
-
 bool Editor::eventFilter(QObject *watched, QEvent *event) {
     if (event->type() != QEvent::DragEnter && event->type() != QEvent::DragMove && event->type() != QEvent::Drop)
         return KMainWindow::eventFilter(watched, event);
-    if (watched != windowHandle())
+    // Let Qt route the native drag session, including its target cleanup after each drop.
+    auto *target = qobject_cast<QWidget *>(watched);
+    if (!target || target->window() != this)
         return KMainWindow::eventFilter(watched, event);
 
     auto *drop = static_cast<QDropEvent *>(event);

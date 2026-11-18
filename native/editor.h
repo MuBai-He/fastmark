@@ -32,7 +32,6 @@ class Editor final : public KMainWindow {
 
   protected:
     void changeEvent(QEvent *) override;
-    void showEvent(QShowEvent *) override;
     bool eventFilter(QObject *, QEvent *) override;
 
   private:

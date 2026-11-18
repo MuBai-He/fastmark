@@ -71,6 +71,10 @@ static bool dropFiles(QWidget *target, const QList<QUrl> &urls) {
     QApplication::sendEvent(window->windowHandle(), &enter);
     if (!enter.isAccepted())
         return false;
+    QDragMoveEvent move(point, actions, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(window->windowHandle(), &move);
+    if (!move.isAccepted())
+        return false;
     QDropEvent drop(point, actions, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(window->windowHandle(), &drop);
     return drop.isAccepted() && drop.dropAction() == Qt::CopyAction;
@@ -186,6 +190,10 @@ extern "C" int leaf_kde_test(bool software, const char *longExample) {
         require(!dropFiles(view, {QUrl::fromLocalFile(dir.path())}), "directory accepted");
         require(dropFiles(view, {url}), "file drop on preview rejected");
         until(view, "document.querySelector('h1')?.textContent === 'New page' && scrollY === 0");
+        const auto third = dir.filePath("third.md");
+        writeFile(third, "# Third page");
+        require(dropFiles(view, {QUrl::fromLocalFile(third)}), "consecutive preview drop rejected");
+        until(view, "document.querySelector('h1')?.textContent === 'Third page'");
         window.setMode(1);
         window.source->insertPlainText("draft ");
         auto example = QUrl::fromLocalFile(QFile::decodeName(longExample));
@@ -195,7 +203,7 @@ extern "C" int leaf_kde_test(bool software, const char *longExample) {
                 prompt->done(QMessageBox::Cancel);
         });
         tick(100);
-        require(window.source->markdownText() == "draft # New page" && window.isWindowModified(),
+        require(window.source->markdownText() == "draft # Third page" && window.isWindowModified(),
                 "cancelled drop replaced the draft");
         require(window.save(), "save draft");
         require(dropFiles(window.source->viewport(), {example}), "long document drop rejected");
