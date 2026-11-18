@@ -78,6 +78,7 @@ window.patchDocument = function(start, remove, blocks, documentId, reset) {
 let sourceAnchor = null;
 let appliedY = null;
 function clearScrollAnchor() {
+    document.documentElement.style.overflowAnchor = "";
     sourceAnchor = null;
     appliedY = null;
 }
@@ -89,13 +90,14 @@ function followBlock(index, fraction) {
         const rect = block.getBoundingClientRect();
         y = scrollY + rect.top + rect.height * fraction;
     }
+    document.documentElement.style.overflowAnchor = "none";
     window.scrollTo(0, y);
     sourceAnchor = [index, fraction];
     appliedY = scrollY; // The browser clamps and rounds the requested position.
 }
 
 function scrollAnchor(force) {
-    if (!force && appliedY === scrollY) return null;
+    if (!force && atAppliedPosition()) return null;
     clearScrollAnchor();
     const blocks = article.children;
     if (!blocks.length || scrollY <= 0) return [-1, 0];
@@ -110,7 +112,13 @@ function scrollAnchor(force) {
     return [lo, Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height)))];
 }
 
+function atAppliedPosition() {
+    if (appliedY === null) return false;
+    const limit = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+    return Math.abs(scrollY - Math.min(appliedY, limit)) < 1;
+}
+
 // Lazy formula layout and image loads can change a target's height after a jump.
 new ResizeObserver(() => {
-    if (sourceAnchor && appliedY === scrollY) followBlock(...sourceAnchor);
+    if (sourceAnchor && atAppliedPosition()) followBlock(...sourceAnchor);
 }).observe(article);

@@ -131,7 +131,7 @@ extern "C" int leaf_kde_test(bool software, const char *longExample) {
             evaluate(view, "window.scrollBy(0,97)");
             tick(17);
             require(
-                evaluate(view, "!!document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('.block')")
+                evaluate(view, "!!document.elementFromPoint(article.getBoundingClientRect().left+article.clientWidth/2,innerHeight/2)?.closest('.block')")
                     .toBool(),
                 "blank viewport");
         }
@@ -168,21 +168,36 @@ extern "C" int leaf_kde_test(bool software, const char *longExample) {
         bar->setValue(int(bar->maximum() * 0.6));
         until(view, "scrollY > document.documentElement.scrollHeight * 0.4");
         window.findChild<QAction *>("mode0")->trigger();
-        require(!view->isVisible(), "editor-only mode");
+        const auto surface = view->geometry();
+        require(window.source->width() == surface.width() && !view->isEnabled(), "editor-only mode");
         cursor.insertText(" hidden edit\u00a0✓");
         window.findChild<QAction *>("mode1")->trigger();
         until(view, "document.querySelector('main').textContent.includes('hidden edit')");
+        require(view->geometry() == surface && window.source->width() < surface.width(), "split surface moved");
+        until(view, "document.body.clientWidth < innerWidth * .8");
         require(window.save(), "save file");
         QFile saved(path);
         require(saved.open(QIODevice::ReadOnly), "read saved file");
         require(saved.readAll().endsWith("last edit hidden edit\xc2\xa0✓"), "UTF-8 round trip");
         window.findChild<QAction *>("mode2")->trigger();
         require(!window.source->isVisible() && view->isVisible(), "preview-only mode");
+        require(view->geometry() == surface, "preview surface moved");
+        until(view, "document.body.clientWidth === document.documentElement.clientWidth");
         evaluate(view, "scrollTo(0,0)");
         window.setMode(1);
         tick(200);
         require(bar->value() == bar->minimum(), "return from preview-only lost the reading position");
+        const int splitWidth = window.source->width();
+        auto *rightPane = window.childAt(view->mapTo(&window, QPoint(view->width() * 3 / 4, view->height() / 2)));
+        require(rightPane && (rightPane == view || view->isAncestorOf(rightPane)), "split preview blocked");
         window.setMode(2);
+        window.setMode(0);
+        require(window.source->isVisible() && window.source->width() == surface.width(), "preview to editor");
+        window.setMode(2);
+        window.setMode(1);
+        require(window.source->width() == splitWidth, "split width lost");
+        window.setMode(2);
+        require(view->isEnabled() && view->geometry() == surface, "editor to preview moved surface");
         const auto other = dir.filePath("第二份 笔记 #1.md");
         writeFile(other, "# New page");
         const auto url = QUrl::fromLocalFile(other);
