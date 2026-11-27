@@ -333,7 +333,7 @@ extern "C" int fastmark_kde_run(char *program, const char *file, bool software) 
     char *argv[] = {program, nullptr};
     QApplication app(argc, argv);
     QGuiApplication::setApplicationDisplayName("Fastmark");
-    QApplication::setWindowIcon(QIcon::fromTheme("text-markdown"));
+    QApplication::setWindowIcon(QIcon::fromTheme("fastmark", QIcon(":/fastmark/fastmark.svg")));
     QWebEngineProfile profile;
     profile.setHttpCacheType(QWebEngineProfile::NoCache);
     // KMainWindow is delete-on-close. Destroy the window before its off-the-record profile.

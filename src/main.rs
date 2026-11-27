@@ -15,7 +15,8 @@ fn main() -> ExitCode {
     let mut path = None;
     let mut literal = false;
     let mut software = false;
-    let usage = "用法: fastmark [--software-rendering] [--] [文件.md]";
+    let usage =
+        "用法: fastmark [--software-rendering] [--] [文件.md]\n       fastmark --help | --version";
     for arg in std::env::args_os().skip(1) {
         if !literal && arg == "--" {
             literal = true;
@@ -27,6 +28,10 @@ fn main() -> ExitCode {
         }
         if !literal && (arg == "-h" || arg == "--help") {
             println!("Fastmark — KDE Markdown 编辑器\n{usage}");
+            return ExitCode::SUCCESS;
+        }
+        if !literal && (arg == "-V" || arg == "--version") {
+            println!("fastmark {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
         if (!literal && arg.as_bytes().starts_with(b"-")) || path.is_some() {

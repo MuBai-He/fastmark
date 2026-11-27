@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Fastmark
+GenericName=Markdown Editor
+GenericName[zh_CN]=Markdown 编辑器
+Comment=Edit Markdown with live preview and mathematical formulas
+Comment[zh_CN]=编辑 Markdown，实时预览文字与数学公式
+Exec=fastmark -- %f
+TryExec=fastmark
+Icon=fastmark
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/markdown;text/x-markdown;
+Keywords=Markdown;Editor;Math;KaTeX;
+StartupNotify=true
+StartupWMClass=fastmark
