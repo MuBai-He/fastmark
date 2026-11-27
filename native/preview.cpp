@@ -14,10 +14,10 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QtConcurrentRun>
 
-static const QUrl home(QStringLiteral("leaf://app/index.html"));
+static const QUrl home(QStringLiteral("fastmark://app/index.html"));
 
 void registerPreviewScheme() {
-    QWebEngineUrlScheme scheme("leaf");
+    QWebEngineUrlScheme scheme("fastmark");
     scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
     scheme.setFlags(QWebEngineUrlScheme::SecureScheme | QWebEngineUrlScheme::CorsEnabled);
     QWebEngineUrlScheme::registerScheme(scheme);
@@ -51,7 +51,7 @@ class Assets final : public QWebEngineUrlSchemeHandler {
                 }
             }
         } else {
-            file = ":/leafmark" + path;
+            file = ":/fastmark" + path;
             type = resources.value(QFileInfo(file).suffix());
         }
         auto stream = new QFile(file, job);
@@ -81,7 +81,7 @@ class Page final : public QWebEnginePage {
 
 Preview::Preview(QWebEngineProfile &profile, std::function<QString()> getSource, QWidget *parent)
     : QWebEngineView(parent), assets(new Assets(&profile)), source(std::move(getSource)) {
-    profile.installUrlSchemeHandler("leaf", assets);
+    profile.installUrlSchemeHandler("fastmark", assets);
     setPage(new Page(&profile, this));
     settings()->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, false);
     settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, false);
@@ -175,7 +175,7 @@ void Preview::launch() {
     // Snapshot the widget on its own thread. Only UTF-8 conversion and parsing run in the worker.
     worker.setFuture(QtConcurrent::run([text = source()] {
         const auto bytes = text.toUtf8();
-        return Parsed(leaf_render(bytes.constData(), bytes.size()), leaf_render_free);
+        return Parsed(fastmark_render(bytes.constData(), bytes.size()), fastmark_render_free);
     }));
 }
 
@@ -187,13 +187,13 @@ void Preview::finish() {
     }
     const auto next = worker.result();
     const auto id = documentId;
-    char *patch = leaf_patch(shown.get(), next.get(), id, !shown || shownId != id);
+    char *patch = fastmark_patch(shown.get(), next.get(), id, !shown || shownId != id);
     if (!patch) {
         acknowledge(next, id);
         return;
     }
     const auto script = QString::fromUtf8(patch);
-    leaf_string_free(patch);
+    fastmark_string_free(patch);
     page()->runJavaScript(script, [self = QPointer<Preview>(this), next, id](const QVariant &value) {
         if (!self)
             return; // Qt may complete callbacks after the widget is destroyed.
@@ -241,7 +241,7 @@ void Preview::follow(double sourceLine) {
     }
     pendingLine.reset();
     double fraction;
-    auto index = leaf_block_at(shown.get(), sourceLine, &fraction);
+    auto index = fastmark_block_at(shown.get(), sourceLine, &fraction);
     page()->runJavaScript(QString("followBlock(%1,%2)").arg(index).arg(fraction, 0, 'g', 12));
 }
 
@@ -261,7 +261,7 @@ void Preview::readScroll(bool force) {
         const auto anchor = value.toList();
         if (anchor.size() == 2) {
             const int index = anchor[0].toInt();
-            emit self->scrolledToLine(index < 0 ? 0 : leaf_line_at(self->shown.get(), index, anchor[1].toDouble()));
+            emit self->scrolledToLine(index < 0 ? 0 : fastmark_line_at(self->shown.get(), index, anchor[1].toDouble()));
         }
     });
 }

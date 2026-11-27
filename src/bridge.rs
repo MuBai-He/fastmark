@@ -20,19 +20,19 @@ unsafe fn utf8<'a>(p: *const c_char, len: usize) -> &'a str {
     unsafe { std::str::from_utf8_unchecked(slice::from_raw_parts(p.cast(), len)) }
 }
 #[unsafe(no_mangle)]
-extern "C" fn leaf_document_new() -> *mut Document {
+extern "C" fn fastmark_document_new() -> *mut Document {
     Box::into_raw(Box::default())
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn leaf_document_free(p: *mut Document) {
+unsafe extern "C" fn fastmark_document_free(p: *mut Document) {
     drop(unsafe { Box::from_raw(p) });
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn leaf_string_free(p: *mut c_char) {
+unsafe extern "C" fn fastmark_string_free(p: *mut c_char) {
     drop(unsafe { CString::from_raw(p) });
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn leaf_open(doc: &mut Document, p: *const c_char) -> *mut c_char {
+unsafe extern "C" fn fastmark_open(doc: &mut Document, p: *const c_char) -> *mut c_char {
     let json = match Document::open(unsafe { path(p) }) {
         Ok((next, text)) => {
             *doc = next;
@@ -43,7 +43,7 @@ unsafe extern "C" fn leaf_open(doc: &mut Document, p: *const c_char) -> *mut c_c
     owned(json.to_string())
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn leaf_save(
+unsafe extern "C" fn fastmark_save(
     doc: &mut Document,
     p: *const c_char,
     text: *const c_char,
@@ -55,15 +55,15 @@ unsafe extern "C" fn leaf_save(
     }
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn leaf_render(p: *const c_char, len: usize) -> *mut Rendered {
+unsafe extern "C" fn fastmark_render(p: *const c_char, len: usize) -> *mut Rendered {
     Box::into_raw(Box::new(markdown::render(unsafe { utf8(p, len) })))
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn leaf_render_free(p: *mut Rendered) {
+unsafe extern "C" fn fastmark_render_free(p: *mut Rendered) {
     drop(unsafe { Box::from_raw(p) });
 }
 #[unsafe(no_mangle)]
-extern "C" fn leaf_patch(
+extern "C" fn fastmark_patch(
     old: Option<&Rendered>,
     new: &Rendered,
     id: u64,
@@ -84,7 +84,7 @@ extern "C" fn leaf_patch(
     ))
 }
 #[unsafe(no_mangle)]
-extern "C" fn leaf_block_at(doc: &Rendered, line: f64, fraction: &mut f64) -> usize {
+extern "C" fn fastmark_block_at(doc: &Rendered, line: f64, fraction: &mut f64) -> usize {
     if line >= doc.line_count as f64 || doc.lines.is_empty() {
         *fraction = 0.0;
         return doc.lines.len();
@@ -98,7 +98,7 @@ extern "C" fn leaf_block_at(doc: &Rendered, line: f64, fraction: &mut f64) -> us
     i
 }
 #[unsafe(no_mangle)]
-extern "C" fn leaf_line_at(doc: &Rendered, index: usize, fraction: f64) -> f64 {
+extern "C" fn fastmark_line_at(doc: &Rendered, index: usize, fraction: f64) -> f64 {
     doc.lines.get(index).map_or(doc.line_count as f64, |range| {
         range.start as f64 + fraction * range.len() as f64
     })

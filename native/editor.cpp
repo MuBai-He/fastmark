@@ -101,7 +101,7 @@ Editor::Editor(QWebEngineProfile &profile) {
     };
     add(fileMenu, "新建", "document-new", QKeySequence::New, [this] {
         if (allowReplace()) {
-            doc.reset(leaf_document_new());
+            doc.reset(fastmark_document_new());
             install({}, {});
         }
     });
@@ -252,7 +252,7 @@ void Editor::setMode(int mode) {
         source->setFocus();
 }
 void Editor::title() {
-    setWindowTitle((path.isEmpty() ? QString("未命名") : QFileInfo(path).fileName()) + "[*] — Leafmark");
+    setWindowTitle((path.isEmpty() ? QString("未命名") : QFileInfo(path).fileName()) + "[*] — Fastmark");
     setWindowModified(source->document()->isModified());
 }
 void Editor::install(const QString &name, const QString &text) {
@@ -265,9 +265,9 @@ void Editor::install(const QString &name, const QString &text) {
 void Editor::openPath(const QString &name) {
     if (!allowReplace())
         return;
-    char *reply = leaf_open(doc.get(), QFile::encodeName(name).constData());
+    char *reply = fastmark_open(doc.get(), QFile::encodeName(name).constData());
     const auto result = QJsonDocument::fromJson(QByteArray(reply)).object();
-    leaf_string_free(reply);
+    fastmark_string_free(reply);
     if (result.contains("error")) {
         QMessageBox::warning(this, "无法打开文件", result["error"].toString());
         return;
@@ -284,9 +284,9 @@ bool Editor::save(bool choose) {
     }
     const auto bytes = source->markdownText().toUtf8();
     if (char *error =
-            leaf_save(doc.get(), QFile::encodeName(name).constData(), bytes.constData(), bytes.size())) {
+            fastmark_save(doc.get(), QFile::encodeName(name).constData(), bytes.constData(), bytes.size())) {
         const auto msg = QString::fromUtf8(error);
-        leaf_string_free(error);
+        fastmark_string_free(error);
         QMessageBox::warning(this, "保存失败", msg);
         return false;
     }
@@ -323,16 +323,16 @@ void prepareQt(bool software) {
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     registerPreviewScheme();
     initResources();
-    QCoreApplication::setOrganizationName("Leafmark");
-    QCoreApplication::setApplicationName("leafmark");
-    QGuiApplication::setDesktopFileName("leafmark");
+    QCoreApplication::setOrganizationName("Fastmark");
+    QCoreApplication::setApplicationName("fastmark");
+    QGuiApplication::setDesktopFileName("fastmark");
 }
-extern "C" int leaf_kde_run(char *program, const char *file, bool software) {
+extern "C" int fastmark_kde_run(char *program, const char *file, bool software) {
     prepareQt(software);
     int argc = 1;
     char *argv[] = {program, nullptr};
     QApplication app(argc, argv);
-    QGuiApplication::setApplicationDisplayName("Leafmark");
+    QGuiApplication::setApplicationDisplayName("Fastmark");
     QApplication::setWindowIcon(QIcon::fromTheme("text-markdown"));
     QWebEngineProfile profile;
     profile.setHttpCacheType(QWebEngineProfile::NoCache);

@@ -1,6 +1,6 @@
 use pulldown_cmark::{Event, Options, Parser, html};
 
-const BOUNDARY: &str = "<!--leafmark:block-->";
+const BOUNDARY: &str = "<!--fastmark:block-->";
 
 #[derive(Default)]
 pub struct Rendered {

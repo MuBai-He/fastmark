@@ -44,7 +44,7 @@ class Editor final : public KMainWindow {
     void title();
     void colors();
     bool allowReplace();
-    std::unique_ptr<Document, decltype(&leaf_document_free)> doc{leaf_document_new(), leaf_document_free};
+    std::unique_ptr<Document, decltype(&fastmark_document_free)> doc{fastmark_document_new(), fastmark_document_free};
     KSyntaxHighlighting::Repository syntax;
     KSyntaxHighlighting::SyntaxHighlighter *highlight = nullptr;
     QLabel *position;

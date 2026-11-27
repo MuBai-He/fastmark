@@ -1,4 +1,4 @@
-# Leafmark
+# Fastmark
 
 Linux 上的 KDE Markdown 编辑器。窗口和工具栏采用 KDE Frameworks 6，源码区使用 Qt 原生文本框及 KDE Markdown 语法高亮，预览采用系统 Qt WebEngine。KaTeX 0.19.1、样式和字体都内嵌在可执行文件中，可以离线使用。
 
@@ -7,7 +7,7 @@ Linux 上的 KDE Markdown 编辑器。窗口和工具栏采用 KDE Frameworks 6�
 在项目目录打开示例：
 
 ```sh
-./dist/leafmark examples/示例.md
+./dist/fastmark examples/示例.md
 ```
 
 不带文件名会打开空白文档。也可以从文件管理器把一个本地 Markdown 文件拖到窗口中打开。工具栏可以切换编辑、双栏和预览，快捷键依次为 Ctrl+1、Ctrl+2、Ctrl+3。双栏模式下滚动任一侧，另一侧会跟随到对应的 Markdown 段落。可在“视图”菜单切换“双栏同步滚动”。
@@ -17,7 +17,7 @@ Ctrl+N 新建，Ctrl+O 打开，Ctrl+S 保存，Ctrl+Shift+S 另存为，Ctrl+Z 
 默认使用 Qt 的图形后端。若实际桌面滚动时出现横线，可用同一份文档对照软件渲染：
 
 ```sh
-./dist/leafmark --software-rendering examples/示例.md
+./dist/fastmark --software-rendering examples/示例.md
 ```
 
 ## 编辑与预览
@@ -33,7 +33,7 @@ Ctrl+N 新建，Ctrl+O 打开，Ctrl+S 保存，Ctrl+Shift+S 另存为，Ctrl+Z 
 
 ```sh
 cargo build --release --locked
-./target/release/leafmark examples/示例.md
+./target/release/fastmark examples/示例.md
 cargo test --release --locked
 ```
 
@@ -45,7 +45,7 @@ Rust 入口、文件读写和 Markdown 解析在 `src/`。Qt/KDE 控件与预览
 
 ```sh
 cargo test --release --locked edit_scroll_and_preview -- --ignored --nocapture
-LEAFMARK_TEST_SOFTWARE=1 cargo test --release --locked edit_scroll_and_preview -- --ignored --nocapture
+FASTMARK_TEST_SOFTWARE=1 cargo test --release --locked edit_scroll_and_preview -- --ignored --nocapture
 ```
 
-测试会打开含 1,001 个公式的文档，检查本地图片、表格、可视区公式、文末编辑后的节点复用、连续滚动、双栏联动、视图切换、保存以及重新打开文档。设置 `LEAFMARK_TEST_SNAPSHOTS` 为目录可保存滚动截图。
+测试会打开含 1,001 个公式的文档，检查本地图片、表格、可视区公式、文末编辑后的节点复用、连续滚动、双栏联动、视图切换、保存以及重新打开文档。设置 `FASTMARK_TEST_SNAPSHOTS` 为目录可保存滚动截图。

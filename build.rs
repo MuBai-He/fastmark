@@ -28,7 +28,7 @@ fn main() {
     let mut entries = Vec::new();
     assets(&root, &mut entries);
     entries.sort();
-    let mut xml = String::from("<RCC><qresource prefix='/leafmark'>");
+    let mut xml = String::from("<RCC><qresource prefix='/fastmark'>");
     for file in entries {
         let name = file.strip_prefix(&root).unwrap().to_str().unwrap();
         let path = file
@@ -46,14 +46,14 @@ fn main() {
         .arg("native")
         .arg("-B")
         .arg(&out)
-        .arg(format!("-DLEAFMARK_QRC={}", qrc.display()))
+        .arg(format!("-DFASTMARK_QRC={}", qrc.display()))
         .arg("-DCMAKE_BUILD_TYPE=Release"));
     run(Command::new("cmake")
         .arg("--build")
         .arg(&out)
         .args(["--parallel", "3"]));
     println!("cargo:rustc-link-search=native={}", out.display());
-    println!("cargo:rustc-link-lib=static=leafkde");
+    println!("cargo:rustc-link-lib=static=fastmark_kde");
     // CMake resolves include paths, transitive targets and platform library paths.
     for path in fs::read_to_string(out.join("qt-libraries.txt"))
         .unwrap()

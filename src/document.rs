@@ -65,7 +65,7 @@ impl Document {
             .parent()
             .ok_or_else(|| io::Error::other("无效的文件名"))?;
         let parent = File::open(dir)?;
-        parent.lock()?; // Serialize concurrent Leafmark saves across the compare-and-rename.
+        parent.lock()?; // Serialize concurrent Fastmark saves across the compare-and-rename.
         let check = || -> io::Result<()> {
             if self.path.as_ref() == Some(&path)
                 && fs::metadata(&path).ok().map(|m| version(&m)) != self.version
@@ -77,7 +77,7 @@ impl Document {
         check()?;
         let (temp, mut file) = loop {
             let temp = dir.join(format!(
-                ".leafmark-{}-{}",
+                ".fastmark-{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
@@ -124,7 +124,7 @@ mod tests {
     use super::*;
     #[test]
     fn roundtrip_and_conflict() {
-        let path = std::env::temp_dir().join(format!("leafmark-file-test-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("fastmark-file-test-{}", std::process::id()));
         fs::write(&path, b"\xef\xbb\xbfone\r\ntwo").unwrap();
         let (mut doc, text) = Document::open(&path).unwrap();
         assert_eq!(text, "one\ntwo");

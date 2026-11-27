@@ -8,14 +8,14 @@ use std::{
     process::ExitCode,
 };
 unsafe extern "C" {
-    fn leaf_kde_run(program: *mut c_char, file: *const c_char, software: bool) -> i32;
+    fn fastmark_kde_run(program: *mut c_char, file: *const c_char, software: bool) -> i32;
 }
 
 fn main() -> ExitCode {
     let mut path = None;
     let mut literal = false;
     let mut software = false;
-    let usage = "用法: leafmark [--software-rendering] [--] [文件.md]";
+    let usage = "用法: fastmark [--software-rendering] [--] [文件.md]";
     for arg in std::env::args_os().skip(1) {
         if !literal && arg == "--" {
             literal = true;
@@ -26,7 +26,7 @@ fn main() -> ExitCode {
             continue;
         }
         if !literal && (arg == "-h" || arg == "--help") {
-            println!("Leafmark — KDE Markdown 编辑器\n{usage}");
+            println!("Fastmark — KDE Markdown 编辑器\n{usage}");
             return ExitCode::SUCCESS;
         }
         if (!literal && arg.as_bytes().starts_with(b"-")) || path.is_some() {
@@ -39,7 +39,7 @@ fn main() -> ExitCode {
         .unwrap()
         .into_bytes_with_nul();
     let code = unsafe {
-        leaf_kde_run(
+        fastmark_kde_run(
             program.as_mut_ptr().cast(),
             path.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
             software,

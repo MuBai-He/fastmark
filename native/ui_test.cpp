@@ -79,9 +79,9 @@ static bool dropFiles(QWidget *target, const QList<QUrl> &urls) {
     QApplication::sendEvent(window->windowHandle(), &drop);
     return drop.isAccepted() && drop.dropAction() == Qt::CopyAction;
 }
-extern "C" int leaf_kde_test(bool software, const char *longExample) {
+extern "C" int fastmark_kde_test(bool software, const char *longExample) {
     prepareQt(software);
-    char name[] = "leafmark-test";
+    char name[] = "fastmark-test";
     int argc = 1;
     char *argv[] = {name, nullptr};
     QApplication app(argc, argv);
@@ -136,7 +136,7 @@ extern "C" int leaf_kde_test(bool software, const char *longExample) {
                 "blank viewport");
         }
         require(evaluate(view, "scrollY").toInt() > 2000, "manual scroll");
-        const auto shots = qEnvironmentVariable("LEAFMARK_TEST_SNAPSHOTS");
+        const auto shots = qEnvironmentVariable("FASTMARK_TEST_SNAPSHOTS");
         if (!shots.isEmpty()) {
             QDir().mkpath(shots);
             for (int i = 0; i < 3; ++i) {
