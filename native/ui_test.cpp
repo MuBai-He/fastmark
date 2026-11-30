@@ -160,6 +160,14 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
             until([&] { return PreviewProbe::block(&v, 0); });
             require(hasImage(PreviewProbe::block(&v, 0), QStringLiteral("\\frac{1}{1+\\sqrt{2}}")),
                     "nested display math");
+            const QString shorthand =
+                QStringLiteral(R"(\tfrac12 + \mathbb R + \mathsf T + \boldsymbol\gamma + a\pmod{n^{2}})");
+            source = "$" + shorthand + "$";
+            v.edited();
+            until([&] {
+                auto *doc = PreviewProbe::block(&v, 0);
+                return doc && hasImage(doc, shorthand);
+            });
             source = QStringLiteral("![local](/etc/passwd) ![remote](https://example.invalid/image.png)");
             v.edited();
             until([&] { return PreviewProbe::current(&v); });

@@ -1,4 +1,5 @@
 #include "block.h"
+#include "formula.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -256,7 +257,7 @@ class BlockBuilder {
             const double points = format.fontPointSize() > 0 ? format.fontPointSize() : style.font.pointSizeF();
             math.setFontPointSize(points * (op == 'M' ? 1.15 : 1));
             math.setFontColor(style.palette.text().color());
-            if (math.parse("$" + arg.trimmed() + "$") && math.getErrorList().isEmpty()) {
+            if (parseFormula(math, arg)) {
                 const auto img = math.drawIntoImage(false, Qt::transparent, 2, style.pixelRatio);
                 if (!img.isNull()) {
                     image(img, arg);
