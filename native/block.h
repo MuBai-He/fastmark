@@ -14,4 +14,9 @@ struct BlockStyle {
     bool textOnly = false;
 };
 
-std::unique_ptr<QTextDocument> layoutBlock(std::span<const uint8_t> bytes, const BlockStyle &style);
+class BlockDocument final : public QTextDocument {
+  public:
+    QList<QRectF> quoteRules;
+};
+
+std::unique_ptr<BlockDocument> layoutBlock(std::span<const uint8_t> bytes, const BlockStyle &style);

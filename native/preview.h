@@ -1,9 +1,9 @@
 #pragma once
 #include "core.h"
+#include "block.h"
 #include <QAbstractScrollArea>
 #include <QCache>
 #include <QFutureWatcher>
-#include <QTextDocument>
 #include <QTimer>
 #include <functional>
 #include <memory>
@@ -59,7 +59,7 @@ class Preview final : public QAbstractScrollArea {
     std::optional<double> pendingLine;
     std::vector<Entry> entries;
     std::vector<int> sums;
-    QCache<quint64, QTextDocument> layouts{96};
+    QCache<quint64, BlockDocument> layouts{96};
     Position mark{-1, 0}, caret{-1, 0};
     QPoint pressed;
     QString pressedLink;
@@ -74,7 +74,7 @@ class Preview final : public QAbstractScrollArea {
     void invalidate();
     void launch();
     void finish();
-    QTextDocument *layout(int index);
+    BlockDocument *layout(int index);
     Position hit(QPoint point, QString *link = nullptr);
     void openLink(const QString &link);
     void copySelection();

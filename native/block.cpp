@@ -1,6 +1,8 @@
 #include "block.h"
 #include "formula.h"
+#include <QAbstractTextDocumentLayout>
 #include <QDir>
+#include <QFontInfo>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QImageReader>
@@ -30,6 +32,7 @@ struct Scope {
     char tag;
     QTextCharFormat previous;
     quint64 nextItem = 0;
+    qsizetype quoteIndex = -1;
 };
 
 QImage localImage(const QString &src, const BlockStyle &style) {
@@ -51,9 +54,16 @@ QImage localImage(const QString &src, const BlockStyle &style) {
     return reader.read();
 }
 
+constexpr int quoteRuleWidth = 3;
+struct QuoteRange {
+    QTextBlock first, last;
+    int left;
+};
+
 class BlockBuilder {
   public:
-    BlockBuilder(QTextDocument &doc, const BlockStyle &style) : doc(doc), style(style), cursor(&doc) {}
+    BlockBuilder(BlockDocument &doc, const BlockStyle &style)
+        : doc(doc), style(style), cursor(&doc), quoteIndent(quoteRuleWidth + QFontInfo(style.font).pixelSize()) {}
     void read(std::span<const uint8_t> bytes) {
         while (!bytes.empty()) {
             char op = char(bytes.front());
@@ -90,21 +100,33 @@ class BlockBuilder {
         }
     }
 
+    void positionQuoteRules() {
+        // The final block bounds include soft wraps, inline images and formulas.
+        auto *layout = doc.documentLayout();
+        for (const auto &range : ranges) {
+            const auto top = layout->blockBoundingRect(range.first).top();
+            const auto bottom = layout->blockBoundingRect(range.last).bottom();
+            doc.quoteRules.append(QRectF(range.left, top, quoteRuleWidth, bottom - top));
+        }
+    }
+
   private:
+    int indent() const { return quotes * quoteIndent + lists * 18; }
     static bool isStart(char tag) { return QByteArrayView("123456pqcOuibesLTIhrdFg").contains(tag); }
     void beginContent() {
-        if (needParagraph && !cursor.block().text().isEmpty())
-            cursor.insertBlock(QTextBlockFormat(), format);
+        if (needParagraph && !cursor.block().text().isEmpty()) {
+            QTextBlockFormat next;
+            if (quotes)
+                next.setTopMargin(8);
+            cursor.insertBlock(next, format);
+        }
         needParagraph = false;
         auto bf = cursor.blockFormat();
-        if (bf.leftMargin() == (quotes + lists) * 18 &&
-            (!quotes || bf.background() == style.palette.alternateBase()))
-            return;
-        bf.setLeftMargin((quotes + lists) * 18);
-        if (quotes) {
-            bf.setBackground(style.palette.alternateBase());
+        const int left = table ? 0 : indent();
+        if (bf.leftMargin() != left) {
+            bf.setLeftMargin(left);
+            cursor.setBlockFormat(bf);
         }
-        cursor.setBlockFormat(bf);
     }
     void start(char op, const QString &arg) {
         stack.append({op, format});
@@ -116,10 +138,18 @@ class BlockBuilder {
             return;
         }
         switch (op) {
-        case 'q':
+        case 'q': {
+            const int ruleLeft = indent();
             ++quotes;
             needParagraph = true;
+            beginContent();
+            if (!style.textOnly) {
+                stack.last().quoteIndex = ranges.size();
+                ranges.append({cursor.block(), cursor.block(), ruleLeft});
+            }
+            format.setForeground(style.palette.placeholderText());
             break;
+        }
         case 'u':
         case 'O':
             ++lists;
@@ -164,6 +194,7 @@ class BlockBuilder {
             beginContent();
             columns = arg;
             QTextTableFormat tf;
+            tf.setLeftMargin(indent());
             tf.setCellPadding(4);
             tf.setCellSpacing(0);
             tf.setBorder(1);
@@ -209,6 +240,8 @@ class BlockBuilder {
             table = nullptr;
             break;
         case 'q':
+            if (scope.quoteIndex >= 0)
+                ranges[scope.quoteIndex].last = cursor.block();
             --quotes;
             needParagraph = true;
             break;
@@ -233,7 +266,7 @@ class BlockBuilder {
         im.setProperty(QTextFormat::ImageAltText, description);
         im.setVerticalAlignment(QTextCharFormat::AlignMiddle);
         const auto size = img.deviceIndependentSize();
-        const auto scale = qMin(1.0, qMax(1, style.width - (lists + quotes) * 18) / size.width());
+        const auto scale = qMin(1.0, qMax(1, style.width - indent()) / size.width());
         im.setWidth(size.width() * scale);
         im.setHeight(size.height() * scale);
         cursor.insertImage(im);
@@ -256,7 +289,8 @@ class BlockBuilder {
             JKQTMathText math;
             const double points = format.fontPointSize() > 0 ? format.fontPointSize() : style.font.pointSizeF();
             math.setFontPointSize(points * (op == 'M' ? 1.15 : 1));
-            math.setFontColor(style.palette.text().color());
+            math.setFontColor(cf.hasProperty(QTextFormat::ForegroundBrush) ? cf.foreground().color()
+                                                                           : style.palette.text().color());
             if (parseFormula(math, arg)) {
                 const auto img = math.drawIntoImage(false, Qt::transparent, 2, style.pixelRatio);
                 if (!img.isNull()) {
@@ -308,11 +342,13 @@ class BlockBuilder {
         cursor.insertText(arg, cf);
     }
 
-    QTextDocument &doc;
+    BlockDocument &doc;
     const BlockStyle &style;
     QTextCursor cursor;
     QTextCharFormat format;
+    const int quoteIndent;
     QList<Scope> stack;
+    QList<QuoteRange> ranges;
     QTextTable *table = nullptr;
     QString columns, imageSource, alt;
     int row = 0, col = 0, lists = 0, quotes = 0, imageId = 0, imageDepth = 0;
@@ -320,14 +356,16 @@ class BlockBuilder {
 };
 } // namespace
 
-std::unique_ptr<QTextDocument> layoutBlock(std::span<const uint8_t> bytes, const BlockStyle &style) {
-    auto doc = std::make_unique<QTextDocument>();
+std::unique_ptr<BlockDocument> layoutBlock(std::span<const uint8_t> bytes, const BlockStyle &style) {
+    auto doc = std::make_unique<BlockDocument>();
     doc->setUndoRedoEnabled(false);
     doc->setDocumentMargin(0);
     doc->setDefaultFont(style.font);
     doc->setLayoutEnabled(false);
-    BlockBuilder(*doc, style).read(bytes);
+    BlockBuilder builder(*doc, style);
+    builder.read(bytes);
     doc->setTextWidth(style.width);
     doc->setLayoutEnabled(true);
+    builder.positionQuoteRules();
     return doc;
 }

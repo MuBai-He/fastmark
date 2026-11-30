@@ -36,7 +36,7 @@ static void tick(int ms) {
 struct PreviewProbe {
     static int count(Preview *v) { return int(v->entries.size()); }
     static int cached(Preview *v) { return v->layouts.size(); }
-    static QTextDocument *block(Preview *v, int i) {
+    static BlockDocument *block(Preview *v, int i) {
         return i >= 0 && i < count(v) ? v->layouts.object(v->entries[i].key) : nullptr;
     }
     static bool current(Preview *v) { return v->displayed == v->revision; }
@@ -85,6 +85,49 @@ static void checkPreviewReactivation() {
     });
     require(snapshots == initial + 1, "duplicate parse after hidden edit");
 }
+static void checkQuoteRules() {
+    const QString markdown = QStringLiteral("> 仪器读数保留三位小数。\n>\n"
+                                            "> > 原样记录：`$x^2$`；行内排版：$x^2$；转义的货币符号：\\$25。\n"
+                                            ">\n> 继续记录。\n\n引用结束。");
+    Preview view([&] { return markdown; }, nullptr);
+    view.resize(480, 260);
+    view.show();
+    for (bool dark : {false, true}) {
+        auto palette = view.palette();
+        palette.setColor(QPalette::Base, dark ? QColor("#141517") : QColor("#ffffff"));
+        palette.setColor(QPalette::Text, dark ? Qt::white : Qt::black);
+        palette.setColor(QPalette::PlaceholderText, dark ? QColor("#a4a9b0") : QColor("#606970"));
+        palette.setColor(QPalette::Link, QColor("#2196ef"));
+        palette.setColor(QPalette::AlternateBase, dark ? QColor("#222428") : QColor("#ededed"));
+        view.setPalette(palette);
+        view.updateColors();
+        until([&] { return PreviewProbe::block(&view, 1); });
+        auto *doc = PreviewProbe::block(&view, 0);
+        require(doc->quoteRules.size() == 2, "nested quote rules");
+        const auto outer = doc->quoteRules[0], inner = doc->quoteRules[1];
+        require(outer.left() < inner.left() && outer.top() < inner.top() && outer.bottom() > inner.bottom(),
+                "quote rules must cover their own paragraphs");
+        require(PreviewProbe::block(&view, 1)->quoteRules.isEmpty(), "rule leaked into following paragraph");
+        const auto shot = view.viewport()->grab().toImage();
+        const auto ink = palette.link().color().rgb();
+        bool bothRules = false;
+        const int step = qRound((inner.x() - outer.x()) * shot.devicePixelRatio());
+        for (int y = 0; y < shot.height() && !bothRules; ++y) {
+            for (int x = 0; x + step < shot.width(); ++x) {
+                if (shot.pixel(x, y) == ink && shot.pixel(x + step, y) == ink) {
+                    bothRules = true;
+                    break;
+                }
+            }
+        }
+        require(bothRules, "quote rules must be visible");
+        const auto shots = qEnvironmentVariable("FASTMARK_TEST_SNAPSHOTS");
+        if (!shots.isEmpty()) {
+            QDir().mkpath(shots);
+            require(shot.save(shots + (dark ? "/quote-dark.png" : "/quote-light.png")), "save quote capture");
+        }
+    }
+}
 static void writeFile(const QString &path, const QByteArray &bytes) {
     QFile f(path);
     require(f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size(), "write fixture");
@@ -119,6 +162,7 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
     tick(10);
     try {
         checkPreviewReactivation();
+        checkQuoteRules();
         QTemporaryDir dir;
         require(dir.isValid(), "temporary directory");
         const auto path = dir.filePath("notes.md");

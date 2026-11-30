@@ -1,5 +1,4 @@
 #include "preview.h"
-#include "block.h"
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QClipboard>
@@ -178,7 +177,7 @@ void Preview::place(Anchor pos) {
     else
         bar->setValue(top(pos.index) + qRound(pos.fraction * entries[pos.index].height));
 }
-QTextDocument *Preview::layout(int index) {
+BlockDocument *Preview::layout(int index) {
     const auto key = entries[index].key;
     if (auto *doc = layouts.object(key))
         return doc;
@@ -268,6 +267,8 @@ void Preview::paintEvent(QPaintEvent *) {
         }
         painter.save();
         painter.translate(left(), top(i) - y);
+        for (const auto &rule : doc->quoteRules)
+            painter.fillRect(rule, ctx.palette.link());
         doc->documentLayout()->draw(&painter, ctx);
         painter.restore();
     }
