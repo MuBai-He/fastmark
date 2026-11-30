@@ -17,6 +17,7 @@ class Preview final : public QWebEngineView {
     Preview(QWebEngineProfile &, std::function<QString()> source, QWidget *parent);
     void setDocument(const QString &path);
     void edited();
+    void setColumn(int left, int right);
     void setActive(bool active);
     void follow(double sourceLine);
     void setScrollSync(bool enabled);
@@ -28,6 +29,8 @@ class Preview final : public QWebEngineView {
 
   private:
     void launch();
+    void applyColumn();
+    int leftInset = 0, rightInset = 0;
     void finish();
     void acknowledge(const Parsed &, quint64 id);
     Assets *assets;

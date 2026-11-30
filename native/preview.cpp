@@ -98,6 +98,7 @@ Preview::Preview(QWebEngineProfile &profile, std::function<QString()> getSource,
         if (ok) {
             shown.reset();
             updateColors();
+            applyColumn();
             launch();
         }
     });
@@ -120,6 +121,20 @@ void Preview::updateColors() {
                  color(QPalette::Text), color(QPalette::PlaceholderText), color(QPalette::Mid),
                  color(QPalette::Link), color(QPalette::AlternateBase));
     page()->runJavaScript(js);
+}
+
+void Preview::setColumn(int left, int right) {
+    if (leftInset == left && rightInset == right)
+        return;
+    leftInset = left;
+    rightInset = right;
+    if (ready)
+        applyColumn();
+}
+
+void Preview::applyColumn() {
+    page()->runJavaScript(QString("Object.assign(document.body.style,{marginLeft:'%1px',marginRight:'%2px'})")
+                              .arg(leftInset / zoomFactor()).arg(rightInset / zoomFactor()));
 }
 
 void Preview::setDocument(const QString &path) {
