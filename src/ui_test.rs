@@ -5,7 +5,7 @@ unsafe extern "C" {
 }
 
 #[test]
-#[ignore = "requires a graphical display and a working Qt WebEngine sandbox"]
+#[ignore = "requires a graphical display"]
 fn edit_scroll_and_preview() {
     let software = std::env::var_os("FASTMARK_TEST_SOFTWARE").is_some();
     let example = std::ffi::CString::new(concat!(

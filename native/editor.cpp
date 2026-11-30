@@ -19,10 +19,9 @@
 #include <QScrollBar>
 #include <QScopedValueRollback>
 #include <QSplitter>
-#include <QStackedLayout>
 #include <QStatusBar>
 #include <QTextBlock>
-#include <QWebEngineProfile>
+#include <QFile>
 #include <algorithm>
 
 double SourceEdit::firstLine() const {
@@ -54,14 +53,10 @@ QString SourceEdit::markdownText() const {
     return document()->toRawText().replace(QChar::ParagraphSeparator, u'\n');
 }
 
-Editor::Editor(QWebEngineProfile &profile) {
+Editor::Editor() {
     setAcceptDrops(true);
     resize(1100, 730);
-    auto *workspace = new QWidget(this);
-    auto *layers = new QStackedLayout(workspace);
-    layers->setContentsMargins(0, 0, 0, 0);
-    layers->setStackingMode(QStackedLayout::StackAll);
-    splitter = new QSplitter(workspace);
+    splitter = new QSplitter(this);
     source = new SourceEdit(splitter);
     source->setObjectName("source");
     source->setFrameShape(QFrame::NoFrame);
@@ -71,16 +66,12 @@ Editor::Editor(QWebEngineProfile &profile) {
     source->setTabStopDistance(QFontMetricsF(font).horizontalAdvance(' ') * 4);
     highlight = new KSyntaxHighlighting::SyntaxHighlighter(source->document());
     highlight->setDefinition(syntax.definitionForName("Markdown"));
-    preview = new Preview(profile, [this] { return source->markdownText(); }, workspace);
+    preview = new Preview([this] { return source->markdownText(); }, splitter);
     splitter->addWidget(source);
-    previewSpace = new QWidget(splitter);
-    splitter->addWidget(previewSpace);
+    splitter->addWidget(preview);
     splitter->setChildrenCollapsible(false);
     splitter->setSizes({535, 565});
-    layers->addWidget(preview);
-    layers->addWidget(splitter);
-    layers->setCurrentWidget(splitter);
-    setCentralWidget(workspace);
+    setCentralWidget(splitter);
     qApp->installEventFilter(this);
     colors();
 
@@ -181,8 +172,6 @@ void Editor::colors() {
         preview->updateColors();
 }
 bool Editor::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == previewSpace && (event->type() == QEvent::Move || event->type() == QEvent::Resize))
-        layoutPanes();
     if (event->type() != QEvent::DragEnter && event->type() != QEvent::DragMove && event->type() != QEvent::Drop)
         return KMainWindow::eventFilter(watched, event);
     // Let Qt route the native drag session, including its target cleanup after each drop.
@@ -213,20 +202,6 @@ void Editor::changeEvent(QEvent *e) {
     if (e->type() == QEvent::PaletteChange)
         colors();
 }
-void Editor::layoutPanes() {
-    // The WebEngine surface stays at window width. Only the editor and handle
-    // cover it, so Chromium can reflow directly from one column width to the next.
-    if (currentMode == 1) {
-        const auto column = previewSpace->geometry();
-        splitter->setMask(QRegion(splitter->rect()).subtracted(column));
-        preview->setColumn(column.x(), splitter->width() - column.right() - 1);
-    } else {
-        splitter->clearMask();
-        if (currentMode == 2)
-            preview->setColumn(0, 0);
-    }
-}
-
 void Editor::setMode(int mode) {
     if (currentMode == mode)
         return;
@@ -234,15 +209,12 @@ void Editor::setMode(int mode) {
     currentMode = mode;
     preview->setScrollSync(false);
     preview->setActive(mode != 0);
-    previewSpace->setVisible(mode != 0);
-    splitter->setVisible(mode != 2);
-    splitter->refresh();
-    layoutPanes();
-    preview->setEnabled(mode != 0);
+    source->setVisible(mode != 2);
+    preview->setVisible(mode != 0);
     if (mode == 1 && follow) {
         preview->setScrollSync(true);
         if (fromPreview)
-            preview->readScroll(true);
+            preview->readScroll();
         else
             preview->follow(source->firstLine());
     }
@@ -314,14 +286,8 @@ void initResources() {
     Q_INIT_RESOURCE(assets);
 }
 void prepareQt(bool software) {
-    if (software) {
-        qputenv("QTWEBENGINE_CHROMIUM_FLAGS",
-                qgetenv("QTWEBENGINE_CHROMIUM_FLAGS") + " --disable-gpu --disable-gpu-compositing");
-        qputenv("QT_QUICK_BACKEND", "software");
+    if (software)
         QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
-    }
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-    registerPreviewScheme();
     initResources();
     QCoreApplication::setOrganizationName("Fastmark");
     QCoreApplication::setApplicationName("fastmark");
@@ -334,10 +300,7 @@ extern "C" int fastmark_kde_run(char *program, const char *file, bool software) 
     QApplication app(argc, argv);
     QGuiApplication::setApplicationDisplayName("Fastmark");
     QApplication::setWindowIcon(QIcon::fromTheme("fastmark", QIcon(":/fastmark/fastmark.svg")));
-    QWebEngineProfile profile;
-    profile.setHttpCacheType(QWebEngineProfile::NoCache);
-    // KMainWindow is delete-on-close. Destroy the window before its off-the-record profile.
-    QPointer<Editor> window = new Editor(profile);
+    QPointer<Editor> window = new Editor;
     window->show();
     if (file)
         window->openPath(QFile::decodeName(file));

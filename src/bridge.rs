@@ -63,25 +63,27 @@ unsafe extern "C" fn fastmark_render_free(p: *mut Rendered) {
     drop(unsafe { Box::from_raw(p) });
 }
 #[unsafe(no_mangle)]
-extern "C" fn fastmark_patch(
-    old: Option<&Rendered>,
+extern "C" fn fastmark_shared_edges(
+    old: &Rendered,
     new: &Rendered,
-    id: u64,
-    reset: bool,
-) -> *mut c_char {
-    let old = old.map_or(&[][..], |p| p.blocks.as_slice());
-    let (start, remove, end) = if reset {
-        (0, old.len(), new.blocks.len())
-    } else {
-        markdown::changed_range(old, &new.blocks)
-    };
-    if !reset && start == end && remove == 0 {
-        return std::ptr::null_mut();
-    }
-    let blocks = serde_json::to_string(&new.blocks[start..end]).unwrap();
-    owned(format!(
-        "window.patchDocument({start},{remove},{blocks},{id},{reset});true"
-    ))
+    prefix: &mut usize,
+    suffix: &mut usize,
+) {
+    (*prefix, *suffix) = markdown::shared_edges(&old.blocks, &new.blocks);
+}
+#[unsafe(no_mangle)]
+extern "C" fn fastmark_block_count(doc: &Rendered) -> usize {
+    doc.blocks.len()
+}
+#[unsafe(no_mangle)]
+extern "C" fn fastmark_block(doc: &Rendered, i: usize, len: &mut usize) -> *const u8 {
+    let block = &doc.blocks[i];
+    *len = block.len();
+    block.as_ptr()
+}
+#[unsafe(no_mangle)]
+extern "C" fn fastmark_note(doc: &Rendered, id: usize) -> usize {
+    doc.notes.get(&id).copied().unwrap_or(doc.blocks.len())
 }
 #[unsafe(no_mangle)]
 extern "C" fn fastmark_block_at(doc: &Rendered, line: f64, fraction: &mut f64) -> usize {

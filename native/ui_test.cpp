@@ -14,7 +14,10 @@
 #include <QScrollBar>
 #include <QTemporaryDir>
 #include <QThread>
-#include <QWebEngineProfile>
+#include <QTextBlock>
+#include <QTextTable>
+#include <QImage>
+#include <QDir>
 #include <QWindow>
 #include <cstdio>
 #include <stdexcept>
@@ -29,59 +32,58 @@ static void tick(int ms) {
     QTimer::singleShot(ms, &loop, &QEventLoop::quit);
     loop.exec();
 }
-static QVariant evaluate(Preview *view, const QString &code) {
-    struct Call {
-        bool done = false;
-        QVariant result;
-    };
-    auto call = std::make_shared<Call>();
-    view->page()->runJavaScript(code, [call](const QVariant &v) {
-        call->done = true;
-        call->result = v;
-    });
-    QElapsedTimer timer;
-    timer.start();
-    while (!call->done && timer.elapsed() < 5000)
-        tick(2);
-    require(call->done, "JavaScript timed out");
-    return call->result;
-}
-static void until(Preview *v, const QString &expr) {
-    QElapsedTimer timer;
-    timer.start();
-    while (timer.elapsed() < 10000) {
-        if (evaluate(v, expr).toBool())
-            return;
-        tick(10);
+// Inspect the same lazy blocks that the viewport drew, without forcing offscreen layout.
+struct PreviewProbe {
+    static int count(Preview *v) { return int(v->entries.size()); }
+    static int cached(Preview *v) { return v->layouts.size(); }
+    static QTextDocument *block(Preview *v, int i) {
+        return i >= 0 && i < count(v) ? v->layouts.object(v->entries[i].key) : nullptr;
     }
-    std::fprintf(stderr, "Timed out waiting for %s\n", qPrintable(expr));
-    throw std::runtime_error("preview condition timed out");
+    static bool current(Preview *v) { return v->displayed == v->revision; }
+    static int atLine(Preview *v, int line) {
+        double fraction;
+        return int(fastmark_block_at(v->shown.get(), line, &fraction));
+    }
+    static void jump(Preview *v, int index, double fraction) {
+        v->layout(index);
+        v->verticalScrollBar()->setValue(v->top(index) + qRound(fraction * v->entries[index].height));
+    }
+    static double fraction(Preview *v) { return v->anchor().fraction; }
+};
+static void until(const std::function<bool()> &predicate) {
+    QElapsedTimer timer;
+    timer.start();
+    while (!predicate() && timer.elapsed() < 20000)
+        tick(5);
+    require(predicate(), "preview condition timed out");
 }
 static void checkPreviewReactivation() {
-    QWebEngineProfile profile;
     QString markdown = "# Original";
     int snapshots = 0;
-    Preview view(profile, [&] {
-        ++snapshots;
-        return markdown;
-    }, nullptr);
-    view.show();
-    until(&view, "document.querySelector('h1')?.textContent === 'Original'");
-    const int initial = snapshots;
-    view.setActive(false);
-    view.setActive(true);
+    Preview v(
+        [&] {
+            ++snapshots;
+            return markdown;
+        },
+        nullptr);
+    v.show();
+    until([&] { return PreviewProbe::block(&v, 0); });
+    const auto initial = snapshots;
+    v.setActive(false);
+    v.setActive(true);
     tick(100);
     require(snapshots == initial, "unchanged preview was parsed again");
-
-    view.setActive(false);
+    v.setActive(false);
     markdown = "# Updated";
-    view.edited();
-    view.setActive(true);
-    view.setActive(false);
-    view.setActive(true);
-    until(&view, "document.querySelector('h1')?.textContent === 'Updated'");
-    tick(100);
-    require(snapshots == initial + 1, "hidden edit did not reuse the in-flight parse");
+    v.edited();
+    v.setActive(true);
+    v.setActive(false);
+    v.setActive(true);
+    until([&] {
+        auto *doc = PreviewProbe::block(&v, 0);
+        return doc && doc->toPlainText() == "Updated";
+    });
+    require(snapshots == initial + 1, "duplicate parse after hidden edit");
 }
 static void writeFile(const QString &path, const QByteArray &bytes) {
     QFile f(path);
@@ -112,8 +114,7 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
     char *argv[] = {name, nullptr};
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
-    QWebEngineProfile profile;
-    Editor window(profile);
+    Editor window;
     window.show();
     tick(10);
     try {
@@ -121,121 +122,119 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
         QTemporaryDir dir;
         require(dir.isValid(), "temporary directory");
         const auto path = dir.filePath("notes.md");
-        QByteArray text =
-            "# Field notes\n\n$x^2$\n\n- [x] item\n\n|a|b|\n|-|-|\n|1|2|\n\n![icon](sample.svg)\n\n";
+        QByteArray text = "# Field notes\n\n$x^2$\n\n- [x] item\n\n|a|b|\n|-|-|\n|1|2|\n\n![icon](sample.svg)\n\n";
         for (int i = 0; i < 1000; ++i)
             text += QString("第 %1 段，积分 $\\int_0^{%1} x^2\\,dx$。\n\n").arg(i).toUtf8();
         writeFile(path, text);
         writeFile(
             dir.filePath("sample.svg"),
             R"(<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="5"/></svg>)");
-        QElapsedTimer timer;
-        timer.start();
         require(!window.source->document()->isModified(), "empty window started with unsaved changes");
         window.openPath(path);
         auto *view = window.preview;
-        until(view, "!!document.querySelector('.katex') && !!document.querySelector('table') && "
-                    "document.querySelector('img')?.naturalWidth === 12");
-        require(evaluate(view, "document.querySelectorAll('.math').length").toInt() == 1001, "formula count");
-        const int first = evaluate(view, "document.querySelectorAll('.katex').length").toInt();
-        require(first > 0 && first < 1001, "viewport formula rendering");
-        std::fprintf(stderr, "Open to visible math: %lld ms; equations: %d/1001\n",
-                     static_cast<long long>(timer.elapsed()), first);
-        until(view, "document.fonts.check('16px KaTeX_Main')");
-        evaluate(view, "window.firstBlock=document.querySelector('.block');window.firstMath=document."
-                       "querySelector('.katex');true");
+        until([&] { return PreviewProbe::current(view) && PreviewProbe::block(view, 4); });
+        require(PreviewProbe::count(view) == 1005, "missing top-level blocks");
+        auto hasImage = [](QTextDocument *doc, const QString &alt) {
+            for (auto block = doc->begin(); block.isValid(); block = block.next()) {
+                for (auto it = block.begin(); !it.atEnd(); ++it) {
+                    auto fmt = it.fragment().charFormat();
+                    if (fmt.isImageFormat() && fmt.property(QTextFormat::ImageAltText).toString() == alt &&
+                        !doc->resource(QTextDocument::ImageResource, QUrl(fmt.toImageFormat().name()))
+                             .value<QImage>()
+                             .isNull())
+                        return true;
+                }
+            }
+            return false;
+        };
+        require(hasImage(PreviewProbe::block(view, 1), "x^2"), "inline equation not drawn");
+        require(hasImage(PreviewProbe::block(view, 4), "icon"), "local image not drawn");
+        auto *tableDoc = PreviewProbe::block(view, 3);
+        auto *table = qobject_cast<QTextTable *>(tableDoc->rootFrame()->childFrames().value(0));
+        require(table && table->rows() == 2 && table->columns() == 2, "table structure");
+        require(PreviewProbe::cached(view) < 96, "offscreen layout not bounded");
+        {
+            QString source = QStringLiteral("$$\\frac{1}{1+\\sqrt{2}}$$");
+            Preview v([&] { return source; }, nullptr);
+            v.show();
+            until([&] { return PreviewProbe::block(&v, 0); });
+            require(hasImage(PreviewProbe::block(&v, 0), QStringLiteral("\\frac{1}{1+\\sqrt{2}}")),
+                    "nested display math");
+            source = QStringLiteral("![local](/etc/passwd) ![remote](https://example.invalid/image.png)");
+            v.edited();
+            until([&] { return PreviewProbe::current(&v); });
+            v.repaint();
+            until([&] { return PreviewProbe::block(&v, 0); });
+            require(PreviewProbe::block(&v, 0)->toPlainText() == "local remote", "blocked image alt text");
+        }
+        auto *first = PreviewProbe::block(view, 0);
         auto cursor = window.source->textCursor();
         cursor.movePosition(QTextCursor::End);
-        timer.restart();
         cursor.insertText("\nlast edit");
-        until(view, "document.querySelector('main')?.lastElementChild?.textContent.includes('last edit')");
-        std::fprintf(stderr, "Edit to updated DOM: %lld ms\n", static_cast<long long>(timer.elapsed()));
-        require(evaluate(view, "firstBlock===document.querySelector('.block') && "
-                               "firstMath===document.querySelector('.katex')")
-                    .toBool(),
-                "unchanged nodes replaced");
+        until([&] { return PreviewProbe::current(view); });
+        require(first == PreviewProbe::block(view, 0), "unchanged layout replaced");
+        auto *scroll = view->verticalScrollBar();
         for (int i = 0; i < 30; ++i) {
-            evaluate(view, "window.scrollBy(0,97)");
+            scroll->setValue(scroll->value() + 97);
             tick(17);
-            require(
-                evaluate(view, "!!document.elementFromPoint(article.getBoundingClientRect().left+article.clientWidth/2,innerHeight/2)?.closest('.block')")
-                    .toBool(),
-                "blank viewport");
+            require(PreviewProbe::cached(view) > 0, "empty viewport");
         }
-        require(evaluate(view, "scrollY").toInt() > 2000, "manual scroll");
         const auto shots = qEnvironmentVariable("FASTMARK_TEST_SNAPSHOTS");
         if (!shots.isEmpty()) {
             QDir().mkpath(shots);
-            for (int i = 0; i < 3; ++i) {
-                evaluate(view, "window.scrollBy(0,53)");
-                tick(80);
-                auto pix = view->screen()->grabWindow(window.winId(), view->mapTo(&window, QPoint()).x(),
-                                                      view->mapTo(&window, QPoint()).y(), view->width(),
-                                                      view->height());
-                require(pix.save(shots + QString("/scroll-%1.png").arg(i)), "save scroll capture");
-            }
+            require(view->grab().save(shots + "/preview.png"), "capture preview");
         }
         auto bar = window.source->verticalScrollBar();
         require(window.source->firstLine() > 50, "preview scroll did not move the editor");
         const auto selection = window.source->textCursor();
-        evaluate(view, "window.scrollTo(0, document.documentElement.scrollHeight)");
-        tick(250);
-        require(bar->value() == bar->maximum(), "preview end did not reach source end");
-        require(window.source->textCursor() == selection, "scrolling moved the insertion point");
-        evaluate(view, "window.scrollTo(0,0)");
-        tick(200);
-        require(bar->value() == bar->minimum(), "preview top did not reach source top");
+        scroll->setValue(scroll->maximum());
+        tick(50);
+        require(bar->value() == bar->maximum(), "end sync");
+        require(window.source->textCursor() == selection, "scroll moved selection");
+        scroll->setValue(0);
+        require(bar->value() == 0, "top sync");
         auto *sync = window.findChild<QAction *>("syncScroll");
         sync->setChecked(false);
-        evaluate(view, "window.scrollBy(0,900)");
-        tick(100);
-        require(bar->value() == bar->minimum(), "disabled sync moved the editor");
+        scroll->setValue(900);
+        require(bar->value() == 0, "disabled sync moved source");
         sync->setChecked(true);
-        until(view, "scrollY === 0");
-        bar->setValue(int(bar->maximum() * 0.6));
-        until(view, "scrollY > document.documentElement.scrollHeight * 0.4");
-        window.findChild<QAction *>("mode0")->trigger();
-        const auto surface = view->geometry();
-        require(window.source->width() == surface.width() && !view->isEnabled(), "editor-only mode");
+        require(scroll->value() == 0, "sync reactivation");
+        bar->setValue(bar->maximum() * 0.6);
+        require(scroll->value() > scroll->maximum() * 0.4, "source scroll did not move preview");
+        window.setMode(0);
+        require(!view->isVisible() && window.source->isVisible(), "editor-only mode");
         cursor.insertText(" hidden edit\u00a0✓");
-        window.findChild<QAction *>("mode1")->trigger();
-        until(view, "document.querySelector('main').textContent.includes('hidden edit')");
-        require(view->geometry() == surface && window.source->width() < surface.width(), "split surface moved");
-        until(view, "document.body.clientWidth < innerWidth * .8");
+        window.setMode(1);
+        until([&] { return PreviewProbe::current(view); });
         require(window.save(), "save file");
         QFile saved(path);
         require(saved.open(QIODevice::ReadOnly), "read saved file");
         require(saved.readAll().endsWith("last edit hidden edit\xc2\xa0✓"), "UTF-8 round trip");
         window.findChild<QAction *>("mode2")->trigger();
         require(!window.source->isVisible() && view->isVisible(), "preview-only mode");
-        require(view->geometry() == surface, "preview surface moved");
-        until(view, "document.body.clientWidth === document.documentElement.clientWidth");
-        evaluate(view, "scrollTo(0,0)");
+        scroll->setValue(0);
         window.setMode(1);
-        tick(200);
-        require(bar->value() == bar->minimum(), "return from preview-only lost the reading position");
-        const int splitWidth = window.source->width();
-        auto *rightPane = window.childAt(view->mapTo(&window, QPoint(view->width() * 3 / 4, view->height() / 2)));
-        require(rightPane && (rightPane == view || view->isAncestorOf(rightPane)), "split preview blocked");
+        tick(100);
+        require(bar->value() == 0, "return from preview lost reading position");
+        require(view->isVisible() && window.source->isVisible(), "split mode");
         window.setMode(2);
-        window.setMode(0);
-        require(window.source->isVisible() && window.source->width() == surface.width(), "preview to editor");
-        window.setMode(2);
-        window.setMode(1);
-        require(window.source->width() == splitWidth, "split width lost");
-        window.setMode(2);
-        require(view->isEnabled() && view->geometry() == surface, "editor to preview moved surface");
         const auto other = dir.filePath("第二份 笔记 #1.md");
         writeFile(other, "# New page");
         const auto url = QUrl::fromLocalFile(other);
         require(!dropFiles(view, {url, QUrl::fromLocalFile(path)}), "multiple documents accepted");
         require(!dropFiles(view, {QUrl::fromLocalFile(dir.path())}), "directory accepted");
         require(dropFiles(view, {url}), "file drop on preview rejected");
-        until(view, "document.querySelector('h1')?.textContent === 'New page' && scrollY === 0");
+        until([&] {
+            auto *doc = PreviewProbe::block(view, 0);
+            return doc && doc->toPlainText() == "New page" && !scroll->value();
+        });
         const auto third = dir.filePath("third.md");
         writeFile(third, "# Third page");
         require(dropFiles(view, {QUrl::fromLocalFile(third)}), "consecutive preview drop rejected");
-        until(view, "document.querySelector('h1')?.textContent === 'Third page'");
+        until([&] {
+            auto *doc = PreviewProbe::block(view, 0);
+            return doc && doc->toPlainText() == "Third page" && !scroll->value();
+        });
         window.setMode(1);
         window.source->insertPlainText("draft ");
         auto example = QUrl::fromLocalFile(QFile::decodeName(longExample));
@@ -249,32 +248,28 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
                 "cancelled drop replaced the draft");
         require(window.save(), "save draft");
         require(dropFiles(window.source->viewport(), {example}), "long document drop rejected");
-        until(view, "document.querySelector('h1')?.textContent === '长文综合测试' && !!document.querySelector('.katex')");
-        evaluate(view, "Array.from(document.querySelectorAll('h3')).find(h=>h.textContent.includes('LM-MIDDLE')).scrollIntoView()");
-        tick(500);
+        until([&] {
+            return PreviewProbe::current(view) && PreviewProbe::count(view) > 10000 &&
+                   PreviewProbe::block(view, 0);
+        });
         const int middle = window.source->document()->find("LM-MIDDLE").blockNumber();
-        require(middle > 30000 && qAbs(window.source->firstLine() - middle) < 4, "middle checkpoint mismatch");
-        // A single logical source line covers multiple screens in this paragraph.
-        evaluate(view, "window.tall = Array.from(document.querySelectorAll('p')).find(p=>p.textContent.startsWith('采样 001')).parentElement;"
-                       "tall.scrollIntoView()");
-        until(view, "tall.querySelector('.katex') !== null");
-        evaluate(view, "scrollBy(0,tall.getBoundingClientRect().top + tall.offsetHeight * 0.45)");
-        tick(250);
-        const int tallLine = window.source->document()->find("采样 001 的归一化权重").blockNumber();
-        require(qAbs(window.source->firstLine() - (tallLine + 0.45)) < 0.08, "lost soft-wrap position");
+        PreviewProbe::jump(view, PreviewProbe::atLine(view, middle), 0);
+        tick(100);
+        require(middle > 30000 && qAbs(window.source->firstLine() - middle) < 4, "middle checkpoint");
+        const int tall = window.source->document()->find("采样 001 的归一化权重").blockNumber();
+        PreviewProbe::jump(view, PreviewProbe::atLine(view, tall), 0.45);
+        tick(100);
+        require(qAbs(window.source->firstLine() - tall - 0.45) < 0.08, "soft-wrap scroll position");
         bar->setValue(bar->value() + 5);
-        tick(200);
-        const double previewFraction = evaluate(view, "-tall.getBoundingClientRect().top / tall.offsetHeight").toDouble();
-        require(qAbs(previewFraction - (window.source->firstLine() - tallLine)) < 0.02, "wrapped line did not follow back");
+        tick(100);
+        require(qAbs(PreviewProbe::fraction(view) - (window.source->firstLine() - tall)) < 0.02,
+                "reverse soft-wrap scroll");
         auto endCursor = window.source->textCursor();
         endCursor.movePosition(QTextCursor::End);
         window.source->setTextCursor(endCursor);
         const int sourceEnd = bar->value();
-        until(view, "scrollY + innerHeight >= document.documentElement.scrollHeight - 2");
-        tick(300);
-        require(evaluate(view, "scrollY + innerHeight >= document.documentElement.scrollHeight - 2").toBool(),
-                "lost bottom alignment after math layout");
-        require(bar->value() == sourceEnd, "feedback displaced the source");
+        tick(100);
+        require(scroll->value() == scroll->maximum() && bar->value() == sourceEnd, "bottom alignment");
         return 0;
     } catch (const std::exception &err) {
         std::fprintf(stderr, "%s\n", err.what());

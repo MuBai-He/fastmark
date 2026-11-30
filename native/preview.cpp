@@ -1,147 +1,52 @@
 #include "preview.h"
+#include "block.h"
+#include <QAbstractTextDocumentLayout>
 #include <QApplication>
+#include <QClipboard>
 #include <QDesktopServices>
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
-#include <QHash>
-#include <QPointer>
-#include <QWebEnginePage>
-#include <QWebEngineProfile>
-#include <QWebEngineSettings>
-#include <QWebEngineUrlRequestJob>
-#include <QWebEngineUrlScheme>
-#include <QWebEngineUrlSchemeHandler>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QTextCursor>
+#include <QTextDocumentFragment>
 #include <QtConcurrentRun>
+#include <algorithm>
+#include <bit>
 
-static const QUrl home(QStringLiteral("fastmark://app/index.html"));
-
-void registerPreviewScheme() {
-    QWebEngineUrlScheme scheme("fastmark");
-    scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
-    scheme.setFlags(QWebEngineUrlScheme::SecureScheme | QWebEngineUrlScheme::CorsEnabled);
-    QWebEngineUrlScheme::registerScheme(scheme);
-}
-
-class Assets final : public QWebEngineUrlSchemeHandler {
-  public:
-    using QWebEngineUrlSchemeHandler::QWebEngineUrlSchemeHandler;
-    QString directory;
-    quint64 id = 0;
-    void requestStarted(QWebEngineUrlRequestJob *job) override {
-        const auto url = job->requestUrl();
-        const auto path = url.path(QUrl::FullyDecoded);
-        if (url.host() != "app" || job->requestMethod() != "GET") {
-            job->fail(QWebEngineUrlRequestJob::RequestDenied);
-            return;
-        }
-        const static QHash<QString, QByteArray> images{
-            {"png", "image/png"},   {"jpg", "image/jpeg"}, {"jpeg", "image/jpeg"}, {"svg", "image/svg+xml"},
-            {"webp", "image/webp"}, {"gif", "image/gif"},  {"avif", "image/avif"}};
-        const static QHash<QString, QByteArray> resources{
-            {"html", "text/html"}, {"css", "text/css"}, {"js", "text/javascript"}, {"woff2", "font/woff2"}};
-        QString file;
-        QByteArray type;
-        if (path.startsWith("/media/")) {
-            const QString prefix = "/media/" + QString::number(id) + "/";
-            if (!directory.isEmpty() && path.startsWith(prefix)) {
-                file = QFileInfo(QDir(directory), path.mid(prefix.size())).canonicalFilePath();
-                if (file.startsWith(directory.endsWith('/') ? directory : directory + "/")) {
-                    type = images.value(QFileInfo(file).suffix().toLower());
-                }
-            }
-        } else {
-            file = ":/fastmark" + path;
-            type = resources.value(QFileInfo(file).suffix());
-        }
-        auto stream = new QFile(file, job);
-        if (type.isEmpty() || !stream->open(QIODevice::ReadOnly)) {
-            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
-            return;
-        }
-        job->reply(type, stream);
-    }
-};
-
-class Page final : public QWebEnginePage {
-  public:
-    using QWebEnginePage::QWebEnginePage;
-
-  protected:
-    bool acceptNavigationRequest(const QUrl &url, NavigationType type, bool mainFrame) override {
-        if (mainFrame && url.adjusted(QUrl::RemoveFragment) == home)
-            return true;
-        const auto scheme = url.scheme();
-        if (mainFrame && type == NavigationTypeLinkClicked &&
-            (scheme == "https" || scheme == "http" || scheme == "mailto"))
-            QDesktopServices::openUrl(url);
-        return false;
-    }
-};
-
-Preview::Preview(QWebEngineProfile &profile, std::function<QString()> getSource, QWidget *parent)
-    : QWebEngineView(parent), assets(new Assets(&profile)), source(std::move(getSource)) {
-    profile.installUrlSchemeHandler("fastmark", assets);
-    setPage(new Page(&profile, this));
-    settings()->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, false);
-    settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, false);
-    settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, false);
-    settings()->setAttribute(QWebEngineSettings::WebGLEnabled, false);
-    settings()->setAttribute(QWebEngineSettings::PdfViewerEnabled, false);
-    setContextMenuPolicy(Qt::NoContextMenu);
+namespace {
+constexpr int margin = 20;
+constexpr int spacing = 12;
+constexpr int estimate = 40;
+} // namespace
+Preview::Preview(std::function<QString()> source, QWidget *parent)
+    : QAbstractScrollArea(parent), source(std::move(source)) {
+    setFrameShape(QFrame::NoFrame);
+    setFocusPolicy(Qt::StrongFocus);
+    viewport()->setMouseTracking(true);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+    verticalScrollBar()->setSingleStep(38);
     debounce.setSingleShot(true);
     debounce.setInterval(28);
     connect(&debounce, &QTimer::timeout, this, &Preview::launch);
     connect(&worker, &QFutureWatcher<Parsed>::finished, this, &Preview::finish);
-    connect(this, &QWebEngineView::loadFinished, this, [this](bool ok) {
-        ready = ok;
-        if (ok) {
-            shown.reset();
-            updateColors();
-            applyColumn();
-            launch();
-        }
-    });
-    connect(page(), &QWebEnginePage::scrollPositionChanged, this, [this] { readScroll(); });
-    load(home);
-}
-
-void Preview::updateColors() {
-    const auto palette = QApplication::palette();
-    page()->setBackgroundColor(palette.base().color());
-    if (!ready)
-        return;
-    const auto color = [&](QPalette::ColorRole role) { return palette.color(role).name(); };
-    const QString js =
-        QStringLiteral("Object.assign(document.documentElement.style,{colorScheme:'%1'});"
-                       "for(const [k,v] of "
-                       "Object.entries({paper:'%2',ink:'%3',muted:'%4',line:'%5',accent:'%6',code:'%7'}))"
-                       "document.documentElement.style.setProperty('--'+k,v)")
-            .arg(palette.base().color().lightness() < 128 ? "dark" : "light", color(QPalette::Base),
-                 color(QPalette::Text), color(QPalette::PlaceholderText), color(QPalette::Mid),
-                 color(QPalette::Link), color(QPalette::AlternateBase));
-    page()->runJavaScript(js);
-}
-
-void Preview::setColumn(int left, int right) {
-    if (leftInset == left && rightInset == right)
-        return;
-    leftInset = left;
-    rightInset = right;
-    if (ready)
-        applyColumn();
-}
-
-void Preview::applyColumn() {
-    page()->runJavaScript(QString("Object.assign(document.body.style,{marginLeft:'%1px',marginRight:'%2px'})")
-                              .arg(leftInset / zoomFactor()).arg(rightInset / zoomFactor()));
+    debounce.start();
 }
 
 void Preview::setDocument(const QString &path) {
+    shown.reset();
+    layouts.clear();
+    entries.clear();
+    rebuildSums();
+    mark = caret = {-1, 0};
+    place({-1, 0});
+    viewport()->update();
+    directory = path.isEmpty() ? QString() : QFileInfo(path).canonicalPath();
+    reset = true;
     pendingLine.reset();
-    pendingRead.reset();
-    assets->id = ++documentId;
-    assets->directory = path.isEmpty() ? QString() : QFileInfo(path).canonicalPath();
+    pendingRead = false;
     edited();
 }
 
@@ -150,113 +55,349 @@ void Preview::edited() {
     if (active)
         debounce.start();
 }
-
 void Preview::setActive(bool enabled) {
-    if (active == enabled)
-        return;
     active = enabled;
-    if (active)
+    if (enabled)
         launch();
     else
         debounce.stop();
 }
-
 void Preview::launch() {
-    if (!active || !ready || busy || debounce.isActive() || (shown && shownRevision == revision))
+    if (!active || busy || debounce.isActive() || displayed == revision)
         return;
     busy = true;
-    parsingRevision = revision;
-    // Snapshot the widget on its own thread. Only UTF-8 conversion and parsing run in the worker.
+    parsing = revision;
     worker.setFuture(QtConcurrent::run([text = source()] {
-        const auto bytes = text.toUtf8();
-        return Parsed(fastmark_render(bytes.constData(), bytes.size()), fastmark_render_free);
+        const auto utf8 = text.toUtf8();
+        return Parsed(fastmark_render(utf8.constData(), utf8.size()), fastmark_render_free);
     }));
 }
 
 void Preview::finish() {
-    if (parsingRevision != revision || !active) {
-        busy = false;
+    busy = false;
+    if (parsing != revision || !active) {
         launch();
         return;
     }
     const auto next = worker.result();
-    const auto id = documentId;
-    char *patch = fastmark_patch(shown.get(), next.get(), id, !shown || shownId != id);
-    if (!patch) {
-        acknowledge(next, id);
-        return;
+    const int count = int(fastmark_block_count(next.get()));
+    auto pos = anchor();
+    size_t prefix = 0, suffix = 0;
+    if (shown && !reset)
+        fastmark_shared_edges(shown.get(), next.get(), &prefix, &suffix);
+    const int oldEnd = int(entries.size() - suffix);
+    const int newEnd = count - int(suffix);
+    if (reset || oldEnd != int(prefix) || newEnd != int(prefix)) {
+        for (int i = int(prefix); i < oldEnd; ++i)
+            layouts.remove(entries[i].key);
+        entries.erase(entries.begin() + prefix, entries.begin() + oldEnd);
+        entries.insert(entries.begin() + prefix, newEnd - int(prefix), {0, estimate});
+        for (int i = int(prefix); i < newEnd; ++i)
+            entries[i].key = ++nextKey;
+        rebuildSums();
+        if (reset)
+            pos = {-1, 0};
+        else if (pos.index >= oldEnd)
+            pos.index += newEnd - oldEnd;
+        else if (pos.index >= int(prefix))
+            pos = {int(prefix), 0};
+        mark = caret = {-1, 0};
     }
-    const auto script = QString::fromUtf8(patch);
-    fastmark_string_free(patch);
-    page()->runJavaScript(script, [self = QPointer<Preview>(this), next, id](const QVariant &value) {
-        if (!self)
-            return; // Qt may complete callbacks after the widget is destroyed.
-        if (value.toBool())
-            self->acknowledge(next, id);
-        else {
-            self->busy = false;
-            self->shown.reset();
-            if (self->parsingRevision != self->revision)
-                self->launch();
-        }
-    });
-}
-
-void Preview::acknowledge(const Parsed &next, quint64 id) {
     shown = next;
-    shownId = id;
-    shownRevision = parsingRevision;
-    busy = false;
-    if (shownRevision == revision) {
-        if (pendingLine)
-            follow(*pendingLine);
-        else if (pendingRead)
-            readScroll(*pendingRead);
-    }
-    launch();
+    displayed = parsing;
+    reset = false;
+    place(pos);
+    if (pendingLine) {
+        const double line = *pendingLine;
+        pendingLine.reset();
+        follow(line);
+    } else if (pendingRead)
+        readScroll();
+    pendingRead = false;
+    viewport()->update();
 }
 
-void Preview::setScrollSync(bool enabled) {
-    scrollSync = enabled;
-    ++scrollRequest;
-    pendingLine.reset();
-    pendingRead.reset();
-    if (!enabled && ready)
-        page()->runJavaScript("clearScrollAnchor()");
-}
+int Preview::columnWidth() const { return qBound(1, viewport()->width() - 2 * margin, 800); }
+int Preview::left() const { return (viewport()->width() - columnWidth()) / 2; }
 
-void Preview::follow(double sourceLine) {
-    if (!scrollSync)
-        return;
-    ++scrollRequest;
-    pendingRead.reset();
-    if (!shown || shownId != documentId || shownRevision != revision || busy) {
-        pendingLine = sourceLine;
-        return;
+// Fenwick prefix sums let lazy measurements shift all following blocks in O(log n).
+void Preview::rebuildSums() {
+    sums.assign(entries.size() + 1, 0);
+    for (size_t i = 1; i < sums.size(); ++i) {
+        sums[i] += entries[i - 1].height;
+        const size_t parent = i + (i & -i);
+        if (parent < sums.size())
+            sums[parent] += sums[i];
     }
-    pendingLine.reset();
-    double fraction;
-    auto index = fastmark_block_at(shown.get(), sourceLine, &fraction);
-    page()->runJavaScript(QString("followBlock(%1,%2)").arg(index).arg(fraction, 0, 'g', 12));
 }
-
-void Preview::readScroll(bool force) {
-    if (!scrollSync)
+void Preview::updateHeight(int index, int height) {
+    int delta = height - entries[index].height;
+    if (!delta)
         return;
-    if (!shown || shownId != documentId || shownRevision != revision || busy) {
-        pendingRead = force || pendingRead.value_or(false);
-        return;
-    }
-    pendingRead.reset();
-    const auto request = scrollRequest;
-    page()->runJavaScript(force ? "scrollAnchor(true)" : "scrollAnchor(false)",
-                          [self = QPointer<Preview>(this), request, rev = revision](const QVariant &value) {
-        if (!self || self->scrollRequest != request || self->revision != rev)
-            return;
-        const auto anchor = value.toList();
-        if (anchor.size() == 2) {
-            const int index = anchor[0].toInt();
-            emit self->scrolledToLine(index < 0 ? 0 : fastmark_line_at(self->shown.get(), index, anchor[1].toDouble()));
+    entries[index].height = height;
+    for (size_t i = index + 1; i < sums.size(); i += i & -i)
+        sums[i] += delta;
+}
+int Preview::top(int index) const {
+    int y = margin;
+    for (int i = index; i > 0; i -= i & -i)
+        y += sums[i];
+    return y;
+}
+int Preview::indexAt(int y) const {
+    int index = 0;
+    y -= margin;
+    for (unsigned bit = std::bit_floor(unsigned(entries.size())); bit; bit >>= 1) {
+        const auto next = index + bit;
+        if (next < sums.size() && sums[next] <= y) {
+            index = int(next);
+            y -= sums[next];
         }
-    });
+    }
+    return index;
+}
+Preview::Anchor Preview::anchor() const {
+    auto *bar = verticalScrollBar();
+    if (bar->value() < margin || entries.empty())
+        return {-1, double(bar->value())};
+    if (bar->value() == bar->maximum())
+        return {int(entries.size()), 0};
+    const int i = indexAt(bar->value());
+    return {i, i < int(entries.size()) ? qMax(0., double(bar->value() - top(i)) / entries[i].height) : 0};
+}
+void Preview::place(Anchor pos) {
+    auto *bar = verticalScrollBar();
+    QSignalBlocker guard(bar);
+    const int count = int(entries.size());
+    bar->setPageStep(viewport()->height());
+    bar->setRange(0, qMax(0, top(count) + margin - viewport()->height()));
+    if (pos.index < 0)
+        bar->setValue(qRound(pos.fraction));
+    else if (pos.index >= count)
+        bar->setValue(bar->maximum());
+    else
+        bar->setValue(top(pos.index) + qRound(pos.fraction * entries[pos.index].height));
+}
+QTextDocument *Preview::layout(int index) {
+    const auto key = entries[index].key;
+    if (auto *doc = layouts.object(key))
+        return doc;
+    size_t len;
+    const auto *bytes = fastmark_block(shown.get(), index, &len);
+    auto f = font();
+    f.setPointSizeF(qMax(12., f.pointSizeF()));
+    auto doc = layoutBlock({bytes, len}, {f, palette(), directory, columnWidth(), devicePixelRatioF()});
+    updateHeight(index, qCeil(doc->size().height()) + spacing);
+    auto *result = doc.release();
+    layouts.insert(key, result);
+    return result;
+}
+void Preview::invalidate() {
+    const auto pos = anchor();
+    layouts.clear();
+    for (auto &entry : entries)
+        entry.height = estimate;
+    rebuildSums();
+    place(pos);
+    viewport()->update();
+}
+void Preview::updateColors() { invalidate(); }
+void Preview::changeEvent(QEvent *e) {
+    QAbstractScrollArea::changeEvent(e);
+    if (e->type() == QEvent::FontChange)
+        invalidate();
+}
+bool Preview::event(QEvent *e) {
+    const bool result = QAbstractScrollArea::event(e);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    if (e->type() == QEvent::DevicePixelRatioChange)
+        invalidate();
+#endif
+    return result;
+}
+void Preview::resizeEvent(QResizeEvent *e) {
+    QAbstractScrollArea::resizeEvent(e);
+    if (e->oldSize().width() != e->size().width())
+        invalidate();
+    else
+        place(anchor());
+}
+
+void Preview::paintEvent(QPaintEvent *) {
+    QPainter painter(viewport());
+    painter.fillRect(viewport()->rect(), palette().base());
+    if (entries.empty()) {
+        painter.setPen(palette().placeholderText().color());
+        painter.drawText(left(), margin + fontMetrics().ascent(), QStringLiteral("预览将在这里显示"));
+        return;
+    }
+    const auto pos = anchor();
+    const int count = int(entries.size());
+    // Measure toward the top when pinned to the end. Otherwise start at the
+    // reading anchor, preserving its fractional offset as estimates are refined.
+    if (pos.index == count) {
+        int covered = margin;
+        for (int i = count - 1; i >= 0 && covered < viewport()->height(); --i) {
+            layout(i);
+            covered += entries[i].height;
+        }
+    } else {
+        const int first = qMax(0, pos.index);
+        layout(first);
+        int covered = pos.index < 0 ? entries[first].height : int(entries[first].height * (1 - pos.fraction));
+        for (int i = first + 1; i < count && covered < viewport()->height() + margin; ++i) {
+            layout(i);
+            covered += entries[i].height;
+        }
+    }
+    place(pos);
+    const int y = verticalScrollBar()->value();
+    for (int i = indexAt(y); i < count && top(i) < y + viewport()->height(); ++i) {
+        auto *doc = layout(i);
+        QAbstractTextDocumentLayout::PaintContext ctx;
+        ctx.palette = palette();
+        const auto [a, b] = std::minmax(mark, caret);
+        if (a != b && i >= a.first && i <= b.first) {
+            QAbstractTextDocumentLayout::Selection sel;
+            sel.cursor = QTextCursor(doc);
+            sel.cursor.setPosition(i == a.first ? a.second : 0);
+            sel.cursor.setPosition(i == b.first ? b.second : doc->characterCount() - 1, QTextCursor::KeepAnchor);
+            sel.format.setBackground(palette().highlight());
+            sel.format.setForeground(palette().highlightedText());
+            ctx.selections.append(sel);
+        }
+        painter.save();
+        painter.translate(left(), top(i) - y);
+        doc->documentLayout()->draw(&painter, ctx);
+        painter.restore();
+    }
+}
+void Preview::setScrollSync(bool enabled) {
+    sync = enabled;
+    pendingLine.reset();
+    pendingRead = false;
+}
+void Preview::follow(double line) {
+    if (!sync)
+        return;
+    if (!shown || displayed != revision) {
+        pendingLine = line;
+        return;
+    }
+    double fraction;
+    int i = int(fastmark_block_at(shown.get(), line, &fraction));
+    if (i < int(entries.size()))
+        layout(i);
+    place(line <= 0 ? Anchor{-1, 0} : Anchor{i, fraction});
+    viewport()->update();
+}
+void Preview::readScroll() {
+    if (!sync)
+        return;
+    if (!shown || displayed != revision) {
+        pendingLine.reset();
+        pendingRead = true;
+        return;
+    }
+    const auto pos = anchor();
+    emit scrolledToLine(pos.index < 0 ? 0 : fastmark_line_at(shown.get(), pos.index, pos.fraction));
+}
+void Preview::scrollContentsBy(int, int) {
+    viewport()->update();
+    readScroll();
+}
+Preview::Position Preview::hit(QPoint point, QString *link) {
+    if (entries.empty())
+        return {-1, 0};
+    const int y = point.y() + verticalScrollBar()->value();
+    const int i = qMin(indexAt(y), int(entries.size()) - 1);
+    const QPointF local(point.x() - left(), y - top(i));
+    auto *dl = layout(i)->documentLayout();
+    if (link)
+        *link = dl->anchorAt(local);
+    return {i, qMax(0, dl->hitTest(local, Qt::FuzzyHit))};
+}
+void Preview::mousePressEvent(QMouseEvent *e) {
+    if (e->button() != Qt::LeftButton)
+        return;
+    pressed = e->pos();
+    pressedLink.clear();
+    mark = caret = hit(pressed, &pressedLink);
+    viewport()->update();
+}
+void Preview::mouseMoveEvent(QMouseEvent *e) {
+    QString link;
+    auto pos = hit(e->pos(), &link);
+    viewport()->setCursor(link.isEmpty() ? Qt::IBeamCursor : Qt::PointingHandCursor);
+    if (e->buttons() & Qt::LeftButton) {
+        caret = pos;
+        if (!viewport()->rect().contains(e->pos()))
+            verticalScrollBar()->setValue(verticalScrollBar()->value() + (e->pos().y() < 0 ? -38 : 38));
+        viewport()->update();
+    }
+}
+void Preview::mouseReleaseEvent(QMouseEvent *e) {
+    if (e->button() != Qt::LeftButton)
+        return;
+    QString link;
+    caret = hit(e->pos(), &link);
+    if (!link.isEmpty() && link == pressedLink &&
+        (pressed - e->pos()).manhattanLength() < QApplication::startDragDistance())
+        openLink(link);
+    viewport()->update();
+}
+void Preview::openLink(const QString &link) {
+    const QUrl url(link);
+    if (url.scheme() == "fastmark-note" && shown) {
+        int i = int(fastmark_note(shown.get(), url.path().toUInt()));
+        if (i < int(entries.size())) {
+            layout(i);
+            place({i, 0});
+            viewport()->update();
+            readScroll();
+        }
+    } else if (url.scheme() == "https" || url.scheme() == "http" || url.scheme() == "mailto")
+        QDesktopServices::openUrl(url);
+}
+void Preview::copySelection() {
+    const auto [a, b] = std::minmax(mark, caret);
+    if (a.first < 0 || a == b)
+        return;
+    const auto pos = anchor();
+    QStringList parts;
+    for (int i = a.first; i <= b.first; ++i) {
+        if (i != a.first && i != b.first) {
+            size_t len;
+            auto *bytes = fastmark_block(shown.get(), i, &len);
+            parts << layoutBlock({bytes, len}, {font(), palette(), directory, columnWidth(), 1, true})
+                         ->toPlainText();
+            continue;
+        }
+        auto *doc = layout(i);
+        QTextCursor cursor(doc);
+        cursor.setPosition(i == a.first ? a.second : 0);
+        cursor.setPosition(i == b.first ? b.second : doc->characterCount() - 1, QTextCursor::KeepAnchor);
+        QTextDocument selected;
+        QTextCursor(&selected).insertFragment(cursor.selection());
+        QTextCursor object(&selected);
+        while (!(object = selected.find(QString(QChar::ObjectReplacementCharacter), object)).isNull()) {
+            const auto fmt = object.charFormat();
+            if (fmt.isImageFormat())
+                object.insertText(fmt.property(QTextFormat::ImageAltText).toString());
+        }
+        parts << selected.toPlainText();
+    }
+    QApplication::clipboard()->setText(parts.join("\n\n"));
+    place(pos);
+}
+void Preview::keyPressEvent(QKeyEvent *e) {
+    if (e->matches(QKeySequence::Copy))
+        copySelection();
+    else if (e->matches(QKeySequence::SelectAll) && !entries.empty()) {
+        mark = {0, 0};
+        const int last = int(entries.size()) - 1;
+        caret = {last, layout(last)->characterCount() - 1};
+        viewport()->update();
+    } else
+        QAbstractScrollArea::keyPressEvent(e);
 }

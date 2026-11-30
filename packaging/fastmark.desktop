@@ -11,6 +11,6 @@ Icon=fastmark
 Terminal=false
 Categories=Utility;TextEditor;
 MimeType=text/markdown;text/x-markdown;
-Keywords=Markdown;Editor;Math;KaTeX;
+Keywords=Markdown;Editor;Math;
 StartupNotify=true
 StartupWMClass=fastmark

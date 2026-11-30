@@ -8,7 +8,6 @@
 class Preview;
 class QSplitter;
 class QLabel;
-class QWebEngineProfile;
 namespace KSyntaxHighlighting {
 class SyntaxHighlighter;
 }
@@ -23,7 +22,7 @@ class SourceEdit final : public QPlainTextEdit {
 
 class Editor final : public KMainWindow {
   public:
-    explicit Editor(QWebEngineProfile &);
+    Editor();
     void openPath(const QString &path);
     bool save(bool choose = false);
     void setMode(int mode);
@@ -36,9 +35,7 @@ class Editor final : public KMainWindow {
     bool eventFilter(QObject *, QEvent *) override;
 
   private:
-    void layoutPanes();
     QSplitter *splitter;
-    QWidget *previewSpace;
     int currentMode = 1;
     void install(const QString &name, const QString &text);
     void title();

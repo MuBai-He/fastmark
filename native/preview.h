@@ -1,49 +1,81 @@
 #pragma once
 #include "core.h"
+#include <QAbstractScrollArea>
+#include <QCache>
 #include <QFutureWatcher>
+#include <QTextDocument>
 #include <QTimer>
-#include <QWebEngineView>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <vector>
 
-class Assets;
-class QWebEngineProfile;
 using Parsed = std::shared_ptr<Rendered>;
 
-class Preview final : public QWebEngineView {
+class Preview final : public QAbstractScrollArea {
     Q_OBJECT
   public:
-    Preview(QWebEngineProfile &, std::function<QString()> source, QWidget *parent);
+    Preview(std::function<QString()> source, QWidget *parent);
     void setDocument(const QString &path);
     void edited();
-    void setColumn(int left, int right);
     void setActive(bool active);
     void follow(double sourceLine);
     void setScrollSync(bool enabled);
-    void readScroll(bool force = false);
+    void readScroll();
     void updateColors();
 
   signals:
     void scrolledToLine(double line);
 
+  protected:
+    void paintEvent(QPaintEvent *) override;
+    void resizeEvent(QResizeEvent *) override;
+    void scrollContentsBy(int, int) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void keyPressEvent(QKeyEvent *) override;
+    void changeEvent(QEvent *) override;
+    bool event(QEvent *) override;
+
   private:
-    void launch();
-    void applyColumn();
-    int leftInset = 0, rightInset = 0;
-    void finish();
-    void acknowledge(const Parsed &, quint64 id);
-    Assets *assets;
+    friend struct PreviewProbe;
+    struct Entry {
+        quint64 key;
+        int height;
+    };
+    struct Anchor {
+        int index;
+        double fraction;
+    };
+    using Position = std::pair<int, int>;
     std::function<QString()> source;
     QFutureWatcher<Parsed> worker;
     QTimer debounce;
     Parsed shown;
+    quint64 revision = 1, parsing = 0, displayed = 0, nextKey = 0;
+    bool active = true, busy = false, sync = true, reset = true, pendingRead = false;
+    QString directory;
     std::optional<double> pendingLine;
-    std::optional<bool> pendingRead;
-    quint64 scrollRequest = 0, shownRevision = 0;
-    bool scrollSync = true;
-    quint64 documentId = 0, shownId = 0, revision = 0, parsingRevision = 0;
-    bool active = true, ready = false, busy = false;
+    std::vector<Entry> entries;
+    std::vector<int> sums;
+    QCache<quint64, QTextDocument> layouts{96};
+    Position mark{-1, 0}, caret{-1, 0};
+    QPoint pressed;
+    QString pressedLink;
+    int columnWidth() const;
+    int left() const;
+    int top(int index) const;
+    int indexAt(int y) const;
+    void rebuildSums();
+    void updateHeight(int index, int height);
+    Anchor anchor() const;
+    void place(Anchor anchor);
+    void invalidate();
+    void launch();
+    void finish();
+    QTextDocument *layout(int index);
+    Position hit(QPoint point, QString *link = nullptr);
+    void openLink(const QString &link);
+    void copySelection();
 };
-
-void registerPreviewScheme();
