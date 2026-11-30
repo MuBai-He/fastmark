@@ -1,6 +1,9 @@
 #include "block.h"
 #include "formula.h"
 #include <QAbstractTextDocumentLayout>
+#include <QApplication>
+#include <QPainter>
+#include <QStyle>
 #include <QDir>
 #include <QFontInfo>
 #include <QFileInfo>
@@ -260,16 +263,49 @@ class BlockBuilder {
     void image(const QImage &img, const QString &description) {
         const auto key = QStringLiteral("fastmark-image:%1").arg(++imageId);
         doc.addResource(QTextDocument::ImageResource, QUrl(key), img);
+        insertImage(key, img.deviceIndependentSize(), description);
+    }
+    void insertImage(const QString &key, QSizeF size, const QString &description) {
         QTextImageFormat im;
         im.merge(format);
         im.setName(key);
         im.setProperty(QTextFormat::ImageAltText, description);
         im.setVerticalAlignment(QTextCharFormat::AlignMiddle);
-        const auto size = img.deviceIndependentSize();
         const auto scale = qMin(1.0, qMax(1, style.width - indent()) / size.width());
         im.setWidth(size.width() * scale);
         im.setHeight(size.height() * scale);
         cursor.insertImage(im);
+    }
+    void checkbox(bool checked, const QString &label) {
+        // One themed image per state in this block, shared by every task item.
+        const auto key = checked ? QStringLiteral("fastmark-check:on") : QStringLiteral("fastmark-check:off");
+        auto &size = checkboxSizes[checked];
+        if (size.isEmpty()) {
+            auto *theme = QApplication::style();
+            size = QSize(theme->pixelMetric(QStyle::PM_IndicatorWidth),
+                         theme->pixelMetric(QStyle::PM_IndicatorHeight));
+            QImage img(qCeil(size.width() * style.pixelRatio), qCeil(size.height() * style.pixelRatio),
+                       QImage::Format_ARGB32_Premultiplied);
+            img.setDevicePixelRatio(style.pixelRatio);
+            img.fill(Qt::transparent);
+            QPainter painter(&img);
+            painter.setRenderHint(QPainter::Antialiasing);
+            // Work in indicator-relative coordinates so fractional display scales keep smooth edges.
+            painter.scale(size.width() / 16., size.height() / 16.);
+            painter.setPen(QPen(checked ? style.palette.highlight() : style.palette.placeholderText(), 1.4));
+            painter.setBrush(checked ? style.palette.highlight() : style.palette.base());
+            painter.drawRoundedRect(QRectF(1, 1, 14, 14), 2.5, 2.5);
+            if (checked) {
+                painter.setBrush(Qt::NoBrush);
+                painter.setPen(
+                    QPen(style.palette.highlightedText(), 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                const QPointF tick[] = {{4, 8}, {7, 11}, {12, 5}};
+                painter.drawPolyline(tick, 3);
+            }
+            painter.end();
+            doc.addResource(QTextDocument::ImageResource, QUrl(key), img);
+        }
+        insertImage(key, size, label);
     }
     void leaf(char op, QString arg) {
         beginContent();
@@ -321,10 +357,13 @@ class BlockBuilder {
             arg = " ";
             break;
         case '+':
-            arg = QStringLiteral("☑ ");
-            break;
         case '_':
-            arg = QStringLiteral("☐ ");
+            arg = op == '+' ? QStringLiteral("☑") : QStringLiteral("☐");
+            if (!style.textOnly) {
+                checkbox(op == '+', arg);
+                arg.clear();
+            }
+            arg += ' ';
             break;
         case '-': {
             auto bf = cursor.blockFormat();
@@ -349,6 +388,7 @@ class BlockBuilder {
     const int quoteIndent;
     QList<Scope> stack;
     QList<QuoteRange> ranges;
+    QSize checkboxSizes[2];
     QTextTable *table = nullptr;
     QString columns, imageSource, alt;
     int row = 0, col = 0, lists = 0, quotes = 0, imageId = 0, imageDepth = 0;

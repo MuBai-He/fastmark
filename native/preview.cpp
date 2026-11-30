@@ -203,7 +203,7 @@ void Preview::invalidate() {
 void Preview::updateColors() { invalidate(); }
 void Preview::changeEvent(QEvent *e) {
     QAbstractScrollArea::changeEvent(e);
-    if (e->type() == QEvent::FontChange)
+    if (e->type() == QEvent::FontChange || e->type() == QEvent::StyleChange)
         invalidate();
 }
 bool Preview::event(QEvent *e) {

@@ -85,10 +85,10 @@ static void checkPreviewReactivation() {
     });
     require(snapshots == initial + 1, "duplicate parse after hidden edit");
 }
-static void checkQuoteRules() {
+static void checkQuotesAndTasks() {
     const QString markdown = QStringLiteral("> 仪器读数保留三位小数。\n>\n"
                                             "> > 原样记录：`$x^2$`；行内排版：$x^2$；转义的货币符号：\\$25。\n"
-                                            ">\n> 继续记录。\n\n引用结束。");
+                                            ">\n> 继续记录。\n\n- [x] 确认采样间隔\n- [ ] 比较两种帧长的频谱");
     Preview view([&] { return markdown; }, nullptr);
     view.resize(480, 260);
     view.show();
@@ -98,7 +98,13 @@ static void checkQuoteRules() {
         palette.setColor(QPalette::Text, dark ? Qt::white : Qt::black);
         palette.setColor(QPalette::PlaceholderText, dark ? QColor("#a4a9b0") : QColor("#606970"));
         palette.setColor(QPalette::Link, QColor("#2196ef"));
+        palette.setColor(QPalette::Highlight, QColor("#2376b4"));
+        palette.setColor(QPalette::HighlightedText, Qt::white);
         palette.setColor(QPalette::AlternateBase, dark ? QColor("#222428") : QColor("#ededed"));
+        palette.setColor(QPalette::Window, palette.base().color());
+        palette.setColor(QPalette::WindowText, palette.text().color());
+        palette.setColor(QPalette::Button, palette.alternateBase().color());
+        palette.setColor(QPalette::ButtonText, palette.text().color());
         view.setPalette(palette);
         view.updateColors();
         until([&] { return PreviewProbe::block(&view, 1); });
@@ -108,6 +114,22 @@ static void checkQuoteRules() {
         require(outer.left() < inner.left() && outer.top() < inner.top() && outer.bottom() > inner.bottom(),
                 "quote rules must cover their own paragraphs");
         require(PreviewProbe::block(&view, 1)->quoteRules.isEmpty(), "rule leaked into following paragraph");
+        auto *tasks = PreviewProbe::block(&view, 1);
+        QList<QImage> indicators;
+        QStringList labels;
+        for (auto block = tasks->begin(); block.isValid(); block = block.next()) {
+            for (auto it = block.begin(); !it.atEnd(); ++it) {
+                const auto fmt = it.fragment().charFormat();
+                if (fmt.isImageFormat()) {
+                    labels << fmt.property(QTextFormat::ImageAltText).toString();
+                    indicators << tasks->resource(QTextDocument::ImageResource, QUrl(fmt.toImageFormat().name()))
+                                      .value<QImage>();
+                }
+            }
+        }
+        require(labels == QStringList{"☑", "☐"}, "task markers must keep their copyable states");
+        require(!indicators[0].isNull() && !indicators[1].isNull() && indicators[0] != indicators[1],
+                "checked and unchecked indicators must be visually distinct");
         const auto shot = view.viewport()->grab().toImage();
         const auto ink = palette.link().color().rgb();
         bool bothRules = false;
@@ -124,7 +146,8 @@ static void checkQuoteRules() {
         const auto shots = qEnvironmentVariable("FASTMARK_TEST_SNAPSHOTS");
         if (!shots.isEmpty()) {
             QDir().mkpath(shots);
-            require(shot.save(shots + (dark ? "/quote-dark.png" : "/quote-light.png")), "save quote capture");
+            require(shot.save(shots + (dark ? "/quotes-and-tasks-dark.png" : "/quotes-and-tasks-light.png")),
+                    "save quote capture");
         }
     }
 }
@@ -162,7 +185,7 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
     tick(10);
     try {
         checkPreviewReactivation();
-        checkQuoteRules();
+        checkQuotesAndTasks();
         QTemporaryDir dir;
         require(dir.isValid(), "temporary directory");
         const auto path = dir.filePath("notes.md");
