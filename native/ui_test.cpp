@@ -57,6 +57,32 @@ static void until(Preview *v, const QString &expr) {
     std::fprintf(stderr, "Timed out waiting for %s\n", qPrintable(expr));
     throw std::runtime_error("preview condition timed out");
 }
+static void checkPreviewReactivation() {
+    QWebEngineProfile profile;
+    QString markdown = "# Original";
+    int snapshots = 0;
+    Preview view(profile, [&] {
+        ++snapshots;
+        return markdown;
+    }, nullptr);
+    view.show();
+    until(&view, "document.querySelector('h1')?.textContent === 'Original'");
+    const int initial = snapshots;
+    view.setActive(false);
+    view.setActive(true);
+    tick(100);
+    require(snapshots == initial, "unchanged preview was parsed again");
+
+    view.setActive(false);
+    markdown = "# Updated";
+    view.edited();
+    view.setActive(true);
+    view.setActive(false);
+    view.setActive(true);
+    until(&view, "document.querySelector('h1')?.textContent === 'Updated'");
+    tick(100);
+    require(snapshots == initial + 1, "hidden edit did not reuse the in-flight parse");
+}
 static void writeFile(const QString &path, const QByteArray &bytes) {
     QFile f(path);
     require(f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size(), "write fixture");
@@ -91,6 +117,7 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
     window.show();
     tick(10);
     try {
+        checkPreviewReactivation();
         QTemporaryDir dir;
         require(dir.isValid(), "temporary directory");
         const auto path = dir.filePath("notes.md");

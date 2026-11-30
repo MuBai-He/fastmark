@@ -43,7 +43,7 @@ class Preview final : public QWebEngineView {
     quint64 scrollRequest = 0, shownRevision = 0;
     bool scrollSync = true;
     quint64 documentId = 0, shownId = 0, revision = 0, parsingRevision = 0;
-    bool active = true, ready = false, queued = false, busy = false;
+    bool active = true, ready = false, busy = false;
 };
 
 void registerPreviewScheme();

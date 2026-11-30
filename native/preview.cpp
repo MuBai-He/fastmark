@@ -91,10 +91,7 @@ Preview::Preview(QWebEngineProfile &profile, std::function<QString()> getSource,
     setContextMenuPolicy(Qt::NoContextMenu);
     debounce.setSingleShot(true);
     debounce.setInterval(28);
-    connect(&debounce, &QTimer::timeout, this, [this] {
-        queued = true;
-        launch();
-    });
+    connect(&debounce, &QTimer::timeout, this, &Preview::launch);
     connect(&worker, &QFutureWatcher<Parsed>::finished, this, &Preview::finish);
     connect(this, &QWebEngineView::loadFinished, this, [this](bool ok) {
         ready = ok;
@@ -102,7 +99,6 @@ Preview::Preview(QWebEngineProfile &profile, std::function<QString()> getSource,
             shown.reset();
             updateColors();
             applyColumn();
-            queued = true;
             launch();
         }
     });
@@ -151,7 +147,6 @@ void Preview::setDocument(const QString &path) {
 
 void Preview::edited() {
     ++revision;
-    queued = false;
     if (active)
         debounce.start();
 }
@@ -161,16 +156,15 @@ void Preview::setActive(bool enabled) {
         return;
     active = enabled;
     if (active)
-        edited();
+        launch();
     else
         debounce.stop();
 }
 
 void Preview::launch() {
-    if (!queued || busy || !active || !ready)
+    if (!active || !ready || busy || debounce.isActive() || (shown && shownRevision == revision))
         return;
     busy = true;
-    queued = false;
     parsingRevision = revision;
     // Snapshot the widget on its own thread. Only UTF-8 conversion and parsing run in the worker.
     worker.setFuture(QtConcurrent::run([text = source()] {
@@ -202,7 +196,8 @@ void Preview::finish() {
         else {
             self->busy = false;
             self->shown.reset();
-            self->launch();
+            if (self->parsingRevision != self->revision)
+                self->launch();
         }
     });
 }
