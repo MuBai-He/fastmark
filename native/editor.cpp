@@ -19,7 +19,6 @@
 #include <QScrollBar>
 #include <QScopedValueRollback>
 #include <QSplitter>
-#include <QStackedLayout>
 #include <QStatusBar>
 #include <QTextBlock>
 #include <QWebEngineProfile>
@@ -57,11 +56,7 @@ QString SourceEdit::markdownText() const {
 Editor::Editor(QWebEngineProfile &profile) {
     setAcceptDrops(true);
     resize(1100, 730);
-    auto *workspace = new QWidget(this);
-    auto *layers = new QStackedLayout(workspace);
-    layers->setContentsMargins(0, 0, 0, 0);
-    layers->setStackingMode(QStackedLayout::StackAll);
-    splitter = new QSplitter(workspace);
+    splitter = new QSplitter(this);
     source = new SourceEdit(splitter);
     source->setObjectName("source");
     source->setFrameShape(QFrame::NoFrame);
@@ -71,16 +66,12 @@ Editor::Editor(QWebEngineProfile &profile) {
     source->setTabStopDistance(QFontMetricsF(font).horizontalAdvance(' ') * 4);
     highlight = new KSyntaxHighlighting::SyntaxHighlighter(source->document());
     highlight->setDefinition(syntax.definitionForName("Markdown"));
-    preview = new Preview(profile, [this] { return source->markdownText(); }, workspace);
+    preview = new Preview(profile, [this] { return source->markdownText(); }, splitter);
     splitter->addWidget(source);
-    previewSpace = new QWidget(splitter);
-    splitter->addWidget(previewSpace);
+    splitter->addWidget(preview);
     splitter->setChildrenCollapsible(false);
     splitter->setSizes({535, 565});
-    layers->addWidget(preview);
-    layers->addWidget(splitter);
-    layers->setCurrentWidget(splitter);
-    setCentralWidget(workspace);
+    setCentralWidget(splitter);
     qApp->installEventFilter(this);
     colors();
 
@@ -128,7 +119,7 @@ Editor::Editor(QWebEngineProfile &profile) {
     const QStringList icons{"document-edit", "view-split-left-right", "document-preview"};
     for (int i = 0; i < names.size(); ++i) {
         auto action = add(viewMenu, names[i], icons[i], QKeySequence(QString("Ctrl+%1").arg(i + 1)),
-                          [this, i] { setMode(i); });
+                          [this, i] { setMode(static_cast<ViewMode>(i)); });
         action->setObjectName(QString("mode%1").arg(i));
         action->setCheckable(true);
         group->addAction(action);
@@ -142,7 +133,7 @@ Editor::Editor(QWebEngineProfile &profile) {
     tracking->setChecked(true);
     connect(tracking, &QAction::toggled, this, [this](bool enabled) {
         follow = enabled;
-        preview->setScrollSync(follow && currentMode == 1);
+        preview->setScrollSync(follow && currentMode == ViewMode::Split);
         if (follow)
             preview->follow(source->firstLine());
     });
@@ -181,8 +172,6 @@ void Editor::colors() {
         preview->updateColors();
 }
 bool Editor::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == previewSpace && (event->type() == QEvent::Move || event->type() == QEvent::Resize))
-        layoutPanes();
     if (event->type() != QEvent::DragEnter && event->type() != QEvent::DragMove && event->type() != QEvent::Drop)
         return KMainWindow::eventFilter(watched, event);
     // Let Qt route the native drag session, including its target cleanup after each drop.
@@ -213,40 +202,24 @@ void Editor::changeEvent(QEvent *e) {
     if (e->type() == QEvent::PaletteChange)
         colors();
 }
-void Editor::layoutPanes() {
-    // The WebEngine surface stays at window width. Only the editor and handle
-    // cover it, so Chromium can reflow directly from one column width to the next.
-    if (currentMode == 1) {
-        const auto column = previewSpace->geometry();
-        splitter->setMask(QRegion(splitter->rect()).subtracted(column));
-        preview->setColumn(column.x(), splitter->width() - column.right() - 1);
-    } else {
-        splitter->clearMask();
-        if (currentMode == 2)
-            preview->setColumn(0, 0);
-    }
-}
-
-void Editor::setMode(int mode) {
+void Editor::setMode(ViewMode mode) {
     if (currentMode == mode)
         return;
-    const bool fromPreview = currentMode == 2;
+    const bool fromPreview = currentMode == ViewMode::Preview;
     currentMode = mode;
     preview->setScrollSync(false);
-    preview->setActive(mode != 0);
-    previewSpace->setVisible(mode != 0);
-    splitter->setVisible(mode != 2);
+    source->setVisible(mode != ViewMode::Preview);
+    preview->setVisible(mode != ViewMode::Edit);
     splitter->refresh();
-    layoutPanes();
-    preview->setEnabled(mode != 0);
-    if (mode == 1 && follow) {
+    preview->setActive(mode != ViewMode::Edit);
+    if (mode == ViewMode::Split && follow) {
         preview->setScrollSync(true);
         if (fromPreview)
             preview->readScroll(true);
         else
             preview->follow(source->firstLine());
     }
-    if (mode == 2)
+    if (mode == ViewMode::Preview)
         preview->setFocus();
     else
         source->setFocus();

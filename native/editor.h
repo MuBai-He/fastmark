@@ -21,12 +21,14 @@ class SourceEdit final : public QPlainTextEdit {
     QString markdownText() const;
 };
 
+enum class ViewMode { Edit, Split, Preview };
+
 class Editor final : public KMainWindow {
   public:
     explicit Editor(QWebEngineProfile &);
     void openPath(const QString &path);
     bool save(bool choose = false);
-    void setMode(int mode);
+    void setMode(ViewMode mode);
     bool queryClose() override;
     SourceEdit *source;
     Preview *preview = nullptr;
@@ -36,10 +38,8 @@ class Editor final : public KMainWindow {
     bool eventFilter(QObject *, QEvent *) override;
 
   private:
-    void layoutPanes();
     QSplitter *splitter;
-    QWidget *previewSpace;
-    int currentMode = 1;
+    ViewMode currentMode = ViewMode::Split;
     void install(const QString &name, const QString &text);
     void title();
     void colors();
