@@ -327,7 +327,7 @@ class BlockBuilder {
             math.setFontPointSize(points * (op == 'M' ? 1.15 : 1));
             math.setFontColor(cf.hasProperty(QTextFormat::ForegroundBrush) ? cf.foreground().color()
                                                                            : style.palette.text().color());
-            if (parseFormula(math, arg)) {
+            if (parseFormula(math, arg, op == 'M')) {
                 const auto img = math.drawIntoImage(false, Qt::transparent, 2, style.pixelRatio);
                 if (!img.isNull()) {
                     image(img, arg);

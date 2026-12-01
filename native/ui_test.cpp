@@ -10,6 +10,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QScreen>
@@ -87,15 +88,15 @@ static void checkPreviewReactivation() {
     });
     require(snapshots == initial + 1, "duplicate parse after hidden edit");
 }
-static void checkMatrixColumns() {
+static void checkFormulaLayouts() {
     JKQTMathText math;
-    auto sameLayout = [&](const QString &tex, const QString &expected) {
-        require(parseFormula(math, tex), "matrix formula must parse");
+    auto sameLayout = [&](const QString &tex, const QString &expected, bool display = true) {
+        require(parseFormula(math, tex, display), "formula must parse");
         const auto image = math.drawIntoImage(false, Qt::transparent);
         require(math.parse("$" + expected + "$") && math.getErrorList().isEmpty(),
-                "reference array must parse");
+                "reference formula must parse");
         require(!image.isNull() && image == math.drawIntoImage(false, Qt::transparent),
-                "matrix cells must have the expected rendered positions");
+                "native formula layout differs from the reference");
     };
     sameLayout(
         R"(A_s=\begin{pmatrix}1&27\\0&1\end{pmatrix},\qquad A_s v=\begin{pmatrix}1+2\cdot27\\2\end{pmatrix})",
@@ -103,6 +104,40 @@ static void checkMatrixColumns() {
     sameLayout(
         R"(\begin{array}{lr}123&456\\7&\begin{bmatrix}1&\begin{matrix}234\\5\end{matrix}\\678&9\end{bmatrix}\end{array})",
         R"(\begin{array}{lr}123&456\\7&\left[\begin{array}{cc}1&\begin{array}{c}234\\5\end{array}\\678&9\end{array}\right]\end{array})");
+    sameLayout(R"(\begin{aligned}x&=y&a&=b\\u+v&=w&f(x)&=g\end{aligned})",
+               R"(\begin{array}{rlrl}x&=y&a&=b\\u+v&=w&f(x)&=g\end{array})");
+    sameLayout(R"(\begin{gathered}x=1\\y+z=2\end{gathered})", R"(\begin{array}{c}x=1\\y+z=2\end{array})");
+    sameLayout(R"(\left\lVert v\right\rVert_2+x)", R"(\left\| v\right\|_2+x)");
+    sameLayout(R"(\left\lbrace x\right\rbrace_i+\lvert y\rvert)", R"(\left\{ x\right\}_i+| y|)");
+    sameLayout(R"(\left(0,1\right]+y)", R"(\left(\left.0,1\right]\right.+y)");
+    sameLayout(R"(\sum_1^n+\int_0^1+\int\limits_a^b)", R"(\textstyle \sum\nolimits_1^n+\int\nolimits_0^1+\int\limits_a^b)", false);
+    sameLayout(R"({\textstyle\sum_1^n}+\sum_1^n)", R"({\textstyle\sum\nolimits_1^n}+\sum\limits_1^n)");
+    sameLayout(R"(\frac{\sum_i x}{a_{\sum_j y}})", R"(\frac{\sum\nolimits_i x}{a_{\sum\nolimits_j y}})");
+    sameLayout(R"(\sqrt[3]x+\binom nk+\hat y)", R"(\sqrt[3]{x}+\binom{n}{k}+\hat{y})");
+    sameLayout(R"(\overbrace{x+y}^n+\underbrace{x}_m)", R"(\overbrace{x+y}{n}+\underbrace{x}{m})");
+    sameLayout(R"(a\overset{!}{=}b\underset{?}{=}c)", R"(a\overset{=}{!}b\underset{=}{?}c)");
+    sameLayout(R"(a\bmod n+\mathcal F)", R"(a\;\mathrm{mod}\; n+\mathrm{ℱ})");
+    require(parseFormula(math, R"(a\xleftarrow[g]{\text{long label}}b)", true), "double-labelled arrow");
+    require(!parseFormula(math, R"(\unknowncommand{x})", true), "unsupported instructions must preserve source fallback");
+}
+static void checkFormulaExamples(const QString &path) {
+    QFile file(path);
+    require(file.open(QIODevice::ReadOnly), "open formula examples");
+    const auto bytes = file.readAll();
+    std::unique_ptr<Rendered, decltype(&fastmark_render_free)> rendered(
+        fastmark_render(bytes.constData(), bytes.size()), fastmark_render_free);
+    const BlockStyle style{QApplication::font(), QApplication::palette(), {}, 650, 1};
+    int images = 0;
+    for (size_t i = 0; i < fastmark_block_count(rendered.get()); ++i) {
+        size_t length;
+        const auto data = fastmark_block(rendered.get(), i, &length);
+        const auto doc = layoutBlock({data, length}, style);
+        for (auto block = doc->begin(); block.isValid(); block = block.next()) {
+            for (auto it = block.begin(); !it.atEnd(); ++it)
+                images += it.fragment().charFormat().isImageFormat();
+        }
+    }
+    require(images == 48, "each of the 48 Markdown formulas should produce an image");
 }
 static void checkQuotesAndTasks() {
     const QString markdown = QStringLiteral("> 仪器读数保留三位小数。\n>\n"
@@ -204,7 +239,8 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
     tick(10);
     try {
         checkPreviewReactivation();
-        checkMatrixColumns();
+        checkFormulaLayouts();
+        checkFormulaExamples(QFileInfo(QFile::decodeName(longExample)).dir().filePath("公式排版对照.md"));
         checkQuotesAndTasks();
         QTemporaryDir dir;
         require(dir.isValid(), "temporary directory");

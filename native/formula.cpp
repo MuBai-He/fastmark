@@ -1,5 +1,6 @@
 #include "formula.h"
 #include <QHash>
+#include <QSet>
 #include <QStringList>
 #include <jkqtmathtext/jkqtmathtext.h>
 
@@ -11,12 +12,66 @@ qsizetype commandEnd(const QString &s, qsizetype start) {
     return end == start + 1 ? qMin(end + 1, s.size()) : end;
 }
 
+// A TeX argument is a balanced group, one control sequence, or one character.
+qsizetype argumentEnd(const QString &s, qsizetype start) {
+    if (start >= s.size() || s[start] == '}')
+        return start;
+    if (s[start] == '\\')
+        return commandEnd(s, start);
+    if (s[start] != '{')
+        return start + 1 + (s[start].isHighSurrogate() && start + 1 < s.size() && s[start + 1].isLowSurrogate());
+    int depth = 1;
+    for (qsizetype i = start + 1; i < s.size(); ++i) {
+        if (s[i] == '\\')
+            i = commandEnd(s, i) - 1;
+        else if (s[i] == '{')
+            ++depth;
+        else if (s[i] == '}' && !--depth)
+            return i + 1;
+    }
+    return start;
+}
+
+qsizetype skipSpaces(const QString &s, qsizetype pos) {
+    while (pos < s.size() && s[pos].isSpace())
+        ++pos;
+    return pos;
+}
+
+// Keep literal and text-mode contents out of the math adaptations.
+qsizetype literalEnd(const QString &s, const QString &name, qsizetype pos) {
+    if (name == "verb" && pos < s.size()) {
+        if (s[pos] == '*' && pos + 1 < s.size())
+            ++pos;
+        const auto end = s.indexOf(s[pos], pos + 1);
+        return end < 0 ? s.size() : end + 1;
+    }
+    if (name == "text" || name == "mbox" || name == "operatorname") {
+        auto arg = skipSpaces(s, pos);
+        if (arg < s.size() && s[arg] == '{')
+            return argumentEnd(s, arg);
+    }
+    if (name == "begin") {
+        for (const auto env : {u"{verbatim}", u"{verbatim*}", u"{lstlisting}"}) {
+            if (QStringView(s).sliced(pos).startsWith(env)) {
+                const QString close = QStringLiteral("\\end") + env;
+                const auto end = s.indexOf(close, pos + QStringView(env).size());
+                return end < 0 ? s.size() : end + close.size();
+            }
+        }
+    }
+    return pos;
+}
+
 // JKQTMathText's matrix environments default to left-aligned columns. Its
 // array environment accepts an explicit alignment for each column.
-QString centeredMatrices(const QString &tex) {
-    if (!tex.contains("matrix}"))
+QString alignedArrays(const QString &tex) {
+    if (!tex.contains("matrix}") && !tex.contains("aligned}") && !tex.contains("gathered}"))
         return tex;
-    static const QHash<QString, QPair<QString, QString>> delimiters{{"matrix", {"", ""}},
+    static const QHash<QString, QPair<QString, QString>> delimiters{{"aligned", {"", ""}},
+                                                                    {"gathered", {"", ""}},
+                                                                    {"smallmatrix", {"{\\scriptstyle ", "}"}},
+                                                                    {"matrix", {"", ""}},
                                                                     {"pmatrix", {"\\left(", "\\right)"}},
                                                                     {"bmatrix", {"\\left[", "\\right]"}},
                                                                     {"Bmatrix", {"\\left\\{", "\\right\\}"}},
@@ -50,13 +105,10 @@ QString centeredMatrices(const QString &tex) {
         const auto cmd = QStringView(tex).sliced(start + 1, i - start - 1);
         if (cmd == u"\\" && atCell)
             stack.last().column = 1;
-        if (cmd == u"verb" && i < tex.size()) {
-            if (tex[i] == '*' && i + 1 < tex.size())
-                ++i;
-            const auto end = tex.indexOf(tex[i], i + 1);
-            if (end < 0)
-                return tex;
-            i = end + 1;
+        const auto literal = literalEnd(tex, cmd.toString(), i);
+        if (literal != i) {
+            i = literal;
+            continue;
         }
         if ((cmd != u"begin" && cmd != u"end") || i >= tex.size() || tex[i] != '{')
             continue;
@@ -65,18 +117,11 @@ QString centeredMatrices(const QString &tex) {
             return tex;
         const QString name = tex.mid(i + 1, end - i - 1);
         i = end + 1;
-        if (cmd == u"begin" && (name == "verbatim" || name == "verbatim*" || name == "lstlisting")) {
-            const QString close = "\\end{" + name + "}";
-            const auto stop = tex.indexOf(close, i);
-            if (stop < 0)
-                return tex;
-            i = stop + close.size();
-            continue;
-        }
         const auto delimiter = delimiters.constFind(name);
         if (cmd == u"begin") {
             stack.append({name, -1, groupDepth});
-            if (delimiter == delimiters.cend())
+            if (delimiter == delimiters.cend() ||
+                ((name == "aligned" || name == "gathered") && i < tex.size() && tex[i] == '['))
                 continue;
             parts << tex.mid(copied, start - copied);
             stack.last().header = parts.size();
@@ -87,7 +132,9 @@ QString centeredMatrices(const QString &tex) {
             const auto env = stack.takeLast();
             if (env.header < 0)
                 continue;
-            parts[env.header] += QString(env.width, 'c') + "}";
+            const auto columns = name == "aligned" ? QStringLiteral("rl").repeated((env.width + 1) / 2).left(env.width)
+                                                   : QString(env.width, 'c');
+            parts[env.header] += columns + "}";
             parts << tex.mid(copied, start - copied) << "\\end{array}" + delimiter->second;
         }
         copied = i;
@@ -98,80 +145,240 @@ QString centeredMatrices(const QString &tex) {
     return parts.join(QString());
 }
 
-// A TeX argument is a balanced group, one control sequence, or one character.
-qsizetype argumentEnd(const QString &s, qsizetype start) {
-    if (start >= s.size() || s[start] == '}')
-        return start;
-    if (s[start] == '\\')
-        return commandEnd(s, start);
-    if (s[start] != '{')
-        return start + 1 + (s[start].isHighSurrogate() && start + 1 < s.size() && s[start + 1].isLowSurrogate());
-    int depth = 1;
-    for (qsizetype i = start + 1; i < s.size(); ++i) {
-        if (s[i] == '\\')
-            i = commandEnd(s, i) - 1;
-        else if (s[i] == '{')
-            ++depth;
-        else if (s[i] == '}' && !--depth)
-            return i + 1;
+QString mathLayout(QString s, bool display) {
+    static const QSet<QString> integrals{"int", "iint", "iiint", "iiiint", "oint", "oiint", "oiiint"};
+    static const QSet<QString> operators{
+        "sum",    "prod",   "coprod", "lim",      "limsup",   "liminf",    "max",      "min",     "sup",     "inf",
+        "bigcup", "bigcap", "bigvee", "bigwedge", "bigoplus", "bigotimes", "biguplus", "bigodot", "bigsqcup"};
+    static const QHash<QString, QString> aliases{
+        {"lVert", "\\|"},  {"rVert", "\\|"},  {"Vert", "\\|"}, {"lvert", "|"},  {"rvert", "|"},  {"vert", "|"},
+        {"lbrace", "\\{"}, {"rbrace", "\\}"}, {"lbrack", "["}, {"rbrack", "]"}, {"lparen", "("}, {"rparen", ")"}};
+    // The native parser requires matching delimiter types. Nest two
+    // one-sided pairs to preserve the heights of asymmetric delimiters.
+    static const QHash<QString, QString> closing{{"(", ")"},
+                                                 {"[", "]"},
+                                                 {"\\{", "\\}"},
+                                                 {"|", "|"},
+                                                 {"\\|", "\\|"},
+                                                 {"\\langle", "\\rangle"},
+                                                 {"\\lfloor", "\\rfloor"},
+                                                 {"\\lceil", "\\rceil"},
+                                                 {"<", ">"},
+                                                 {"\\ulcorner", "\\urcorner"},
+                                                 {"\\llcorner", "\\lrcorner"}};
+    struct Delimiter {
+        QString symbol;
+        qsizetype after;
+    };
+    QList<int> fractionArguments{0};
+    bool scriptArgument = false;
+    QList<Delimiter> delimiters;
+    QList<bool> styles{display};
+    for (qsizetype i = 0; i < s.size();) {
+        const auto start = i++;
+        if (s[start].isSpace())
+            continue;
+        if (s[start] == '{') {
+            styles.append(styles.last() && !scriptArgument && fractionArguments.last() == 0);
+            if (fractionArguments.last() > 0)
+                --fractionArguments.last();
+            fractionArguments.append(0);
+        } else if (s[start] == '}' && styles.size() > 1) {
+            styles.removeLast();
+            fractionArguments.removeLast();
+        }
+        scriptArgument = s[start] == '_' || s[start] == '^';
+        if (s[start] != '\\')
+            continue;
+        i = commandEnd(s, start);
+        const auto name = s.mid(start + 1, i - start - 1);
+        const auto literal = literalEnd(s, name, i);
+        if (literal != i) {
+            i = literal;
+            continue;
+        }
+        if (name == "frac" || name == "dfrac" || name == "tfrac" || name == "binom")
+            fractionArguments.last() = 2;
+        if (name == "displaystyle")
+            styles.last() = true;
+        else if (name == "textstyle" || name == "scriptstyle" || name == "scriptscriptstyle")
+            styles.last() = false;
+        const auto alias = aliases.constFind(name);
+        if (alias != aliases.cend()) {
+            s.replace(start, i - start, *alias);
+            i = start + alias->size();
+            continue;
+        }
+        const auto next = skipSpaces(s, i);
+        if (next == s.size())
+            continue;
+        if (name == "left" || name == "right" || name == "middle") {
+            auto end = s[next] == '\\' ? commandEnd(s, next) : next + 1;
+            auto symbol = s.mid(next, end - next);
+            if (symbol.startsWith('\\')) {
+                const auto alias = aliases.constFind(symbol.mid(1));
+                if (alias != aliases.cend()) {
+                    symbol = *alias;
+                    s.replace(next, end - next, symbol);
+                    end = next + symbol.size();
+                }
+            }
+            if (name == "middle") {
+                // JKQTMathText supports explicit sizes for interior separators.
+                const QString middle = "\\bigm";
+                s.replace(start, i - start, middle);
+                i = end + middle.size() - name.size() - 1;
+            } else if (name == "left") {
+                if (symbol != "." && !closing.contains(symbol)) {
+                    // Preserve unsupported growing symbols at their natural size.
+                    s.insert(next, '.');
+                    ++end;
+                    symbol = ".";
+                }
+                delimiters.append({symbol, end});
+                i = end;
+            } else if (!delimiters.isEmpty()) {
+                const auto open = delimiters.takeLast();
+                if (symbol != "." && closing.key(symbol).isEmpty()) {
+                    const auto replacement = symbol + "\\right.";
+                    s.replace(start, end - start, replacement);
+                    end = start + replacement.size();
+                    symbol = ".";
+                }
+                i = end;
+                if (open.symbol != "." && symbol != "." && closing.contains(open.symbol) &&
+                    closing.value(open.symbol) != symbol) {
+                    const QString inner = "\\left.", outer = "\\right.";
+                    s.insert(end, outer);
+                    s.insert(open.after, inner);
+                    i += inner.size() + outer.size();
+                }
+            }
+        } else if ((s[next] == '_' || s[next] == '^') && (integrals.contains(name) || operators.contains(name))) {
+            const QString placement = !styles.last() || integrals.contains(name) ? "\\nolimits" : "\\limits";
+            s.insert(i, placement);
+            i += placement.size();
+        }
     }
-    return start;
+    return s;
 }
 
-// JKQTMathText requires braces for several common TeX commands. Retry only
-// rejected formulas, preserving control-sequence boundaries and nested groups.
-QString explicitArguments(QString s) {
-    for (qsizetype i = 0; i < s.size();) {
-        if (s[i] != '\\') {
-            ++i;
-            continue;
-        }
-        const qsizetype start = i;
-        i = commandEnd(s, i);
-        const auto name = s.mid(start + 1, i - start - 1);
-        int count = 1;
-        if (name == "tfrac" || name == "frac")
-            count = 2;
-        else if (name != "mathbb" && name != "mathsf" && name != "boldsymbol" && name != "pmod")
-            continue;
+// Mathematical script capitals also work on systems without a dedicated calligraphic font.
+QString calligraphic(const QString &arg) {
+    static constexpr char32_t script[] = U"𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵";
+    QString symbols;
+    for (auto ch : QStringView(arg).sliced(1, arg.size() - 2)) {
+        if (ch < 'A' || ch > 'Z')
+            return "\\mathcal" + arg;
+        symbols += QString::fromUcs4(&script[ch.unicode() - 'A'], 1);
+    }
+    return "\\mathrm{" + symbols + "}";
+}
 
-        if (name == "boldsymbol" || name == "pmod") {
-            const QString replacement = name == "pmod" ? "\\;(\\mathrm{mod}\\;" : "\\mathbfit";
-            s.replace(start, i - start, replacement);
-            i = start + replacement.size();
+// TeX permits single-token arguments. The native parser requires groups and
+// takes the base before the annotation for its over/under instructions.
+QString nativeArguments(QString s) {
+    static const QSet<QString> unary{"mathbb",     "mathsf", "mathrm",    "mathbf",   "mathcal",   "mathit", "mathtt",
+                                     "boldsymbol", "pmod",   "hat",       "bar",      "vec",       "dot",    "ddot",
+                                     "widehat",    "tilde",  "widetilde", "overline", "underline", "sqrt"};
+    static const QSet<QString> binary{"frac", "tfrac", "dfrac", "binom", "overset", "underset"};
+    QList<qsizetype> commands;
+    for (qsizetype i = 0; i < s.size();) {
+        const auto start = i++;
+        if (s[start] != '\\')
+            continue;
+        i = commandEnd(s, start);
+        const auto name = s.mid(start + 1, i - start - 1);
+        i = literalEnd(s, name, i);
+        if (unary.contains(name) || binary.contains(name) || name == "overbrace" || name == "underbrace" ||
+            name == "xrightarrow" || name == "xleftarrow" || name == "bmod")
+            commands << start;
+    }
+
+    // Work from the inside out so inserted native instructions are never reinterpreted.
+    const auto expansionBudget = s.size() * 4 + 128;
+    for (auto it = commands.crbegin(); it != commands.crend(); ++it) {
+        const auto start = *it, i = commandEnd(s, start);
+        const auto name = s.mid(start + 1, i - start - 1);
+        if (name == "bmod") {
+            s.replace(start, i - start, "\\;\\mathrm{mod}\\;");
+            continue;
         }
-        qsizetype arg = i;
+        const bool brace = name == "overbrace" || name == "underbrace";
+        const bool arrow = name == "xrightarrow" || name == "xleftarrow";
+        qsizetype end = skipSpaces(s, i);
+        QString below;
+        if ((arrow || name == "sqrt") && end < s.size() && s[end] == '[') {
+            const auto open = end++;
+            while (end < s.size() && s[end] != ']') {
+                const auto next = argumentEnd(s, end);
+                if (next == end)
+                    break;
+                end = next;
+            }
+            if (end >= s.size() || s[end] != ']')
+                continue;
+            below = s.mid(open + 1, end - open - 1);
+            ++end;
+        }
+        const auto argsStart = end;
+        QStringList args;
+        const int count = binary.contains(name) || brace ? 2 : 1;
         for (int n = 0; n < count; ++n) {
-            qsizetype token = arg;
-            while (token < s.size() && s[token].isSpace())
-                ++token;
-            s.remove(arg, token - arg);
-            const auto end = argumentEnd(s, arg);
-            if (arg == end)
+            auto token = skipSpaces(s, end);
+            if (brace && n == 1) {
+                if (token == s.size() || s[token] != (name == "overbrace" ? '^' : '_')) {
+                    args << "{}";
+                    break;
+                }
+                token = skipSpaces(s, token + 1);
+            }
+            const auto next = argumentEnd(s, token);
+            if (next == token)
                 break;
-            if (s[arg] != '{') {
-                s.insert(end, '}');
-                s.insert(arg, '{');
-                arg = end + 2;
-            } else
-                arg = end;
-            if (name == "pmod")
-                s.insert(arg, ')');
+            const auto arg = s.mid(token, next - token);
+            args << (s[token] == '{' ? arg : "{" + arg + "}");
+            end = next;
         }
+        if (args.size() != count)
+            continue;
+        QString replacement;
+        if (name == "mathcal") {
+            replacement = calligraphic(args[0]);
+        } else if (name == "boldsymbol")
+            replacement = "\\mathbfit" + args.first();
+        else if (name == "pmod")
+            replacement = "\\;(\\mathrm{mod}\\;" + args.first() + ")";
+        else if (name == "overset" || name == "underset")
+            replacement = "\\" + name + args[1] + args[0];
+        else if (arrow) {
+            const bool right = name == "xrightarrow";
+            QString shaft = right ? "\\longrightarrow" : "\\longleftarrow";
+            // A horizontal phantom measures both labels without drawing them.
+            // Bound expansion for arrows whose labels contain other arrows.
+            if (s.size() + args[0].size() + below.size() + 96 <= expansionBudget) {
+                const auto labels = below.isEmpty() ? args[0] : "\\substack{" + args[0] + "\\\\" + below + "}";
+                shaft = QString(right ? "\\overrightarrow" : "\\overleftarrow") + "{\\hphantom{\\;\\;{\\scriptstyle " +
+                        labels + "}\\;\\;}}";
+            }
+            replacement = "{" + shaft + "\\limits^" + args[0];
+            if (!below.isEmpty())
+                replacement += "_{" + below + "}";
+            replacement += "}";
+        } else {
+            replacement = s.mid(start, argsStart - start).trimmed() + args.join(QString());
+        }
+        if (QStringView(s).sliced(start, end - start) != replacement)
+            s.replace(start, end - start, replacement);
     }
     return s;
 }
 } // namespace
 
-bool parseFormula(JKQTMathText &math, const QString &source) {
-    auto parse = [&](const QString &tex) { return math.parse("$" + tex + "$") && math.getErrorList().isEmpty(); };
-    auto tryArguments = [&](const QString &tex) {
-        if (parse(tex))
-            return true;
-        const auto expanded = explicitArguments(tex);
-        return expanded != tex && parse(expanded);
-    };
-    const auto original = source.trimmed();
-    const auto centered = centeredMatrices(original);
-    return tryArguments(centered) || (centered != original && tryArguments(original));
+bool parseFormula(JKQTMathText &math, const QString &source, bool display) {
+    const QString prefix = display ? "$" : "$\\textstyle ";
+    auto tex = source.trimmed();
+    if (tex.contains('\\'))
+        tex = mathLayout(nativeArguments(alignedArrays(tex)), display);
+    return math.parse(prefix + tex + "$") && math.getErrorList().isEmpty();
 }
