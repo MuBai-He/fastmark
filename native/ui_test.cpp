@@ -1,5 +1,7 @@
 // This archive member is referenced only by Rust's GUI integration test.
 #include "editor.h"
+#include "formula.h"
+#include <jkqtmathtext/jkqtmathtext.h>
 #include "preview.h"
 #include <QAction>
 #include <QApplication>
@@ -84,6 +86,23 @@ static void checkPreviewReactivation() {
         return doc && doc->toPlainText() == "Updated";
     });
     require(snapshots == initial + 1, "duplicate parse after hidden edit");
+}
+static void checkMatrixColumns() {
+    JKQTMathText math;
+    auto sameLayout = [&](const QString &tex, const QString &expected) {
+        require(parseFormula(math, tex), "matrix formula must parse");
+        const auto image = math.drawIntoImage(false, Qt::transparent);
+        require(math.parse("$" + expected + "$") && math.getErrorList().isEmpty(),
+                "reference array must parse");
+        require(!image.isNull() && image == math.drawIntoImage(false, Qt::transparent),
+                "matrix cells must have the expected rendered positions");
+    };
+    sameLayout(
+        R"(A_s=\begin{pmatrix}1&27\\0&1\end{pmatrix},\qquad A_s v=\begin{pmatrix}1+2\cdot27\\2\end{pmatrix})",
+        R"(A_s=\left(\begin{array}{cc}1&27\\0&1\end{array}\right),\qquad A_s v=\left(\begin{array}{c}1+2\cdot27\\2\end{array}\right))");
+    sameLayout(
+        R"(\begin{array}{lr}123&456\\7&\begin{bmatrix}1&\begin{matrix}234\\5\end{matrix}\\678&9\end{bmatrix}\end{array})",
+        R"(\begin{array}{lr}123&456\\7&\left[\begin{array}{cc}1&\begin{array}{c}234\\5\end{array}\\678&9\end{array}\right]\end{array})");
 }
 static void checkQuotesAndTasks() {
     const QString markdown = QStringLiteral("> 仪器读数保留三位小数。\n>\n"
@@ -185,6 +204,7 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
     tick(10);
     try {
         checkPreviewReactivation();
+        checkMatrixColumns();
         checkQuotesAndTasks();
         QTemporaryDir dir;
         require(dir.isValid(), "temporary directory");
