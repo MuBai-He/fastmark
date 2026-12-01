@@ -4,7 +4,7 @@ pkgver=@VERSION@
 pkgrel=1
 pkgdesc='Lightweight KDE Markdown editor with live preview and native math layout'
 arch=('x86_64')
-license=('MIT')
+license=('MIT' 'OFL-1.1')
 depends=('glibc' 'libgcc' 'libstdc++' 'qt6-base' 'jkqtplotter'
          'qt6-svg' 'kxmlgui' 'syntax-highlighting' 'hicolor-icon-theme')
 makedepends=('cargo' 'cmake' 'python' 'desktop-file-utils')
@@ -39,6 +39,7 @@ package() {
     install -Dm644 packaging/fastmark.desktop "$pkgdir/usr/share/applications/fastmark.desktop"
     install -Dm644 assets/fastmark.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/fastmark.svg"
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/fastmark/LICENSE"
+    install -Dm644 assets/math/OFL.txt "$pkgdir/usr/share/licenses/fastmark/math-fonts/OFL.txt"
     cp -r "$srcdir/third-party-licenses" "$pkgdir/usr/share/licenses/fastmark/"
     install -Dm644 README.md "$pkgdir/usr/share/doc/fastmark/README.md"
     install -Dm644 examples/示例.md "$pkgdir/usr/share/doc/fastmark/examples/example.md"

@@ -111,12 +111,30 @@ static void checkFormulaLayouts() {
     sameLayout(R"(\left\lbrace x\right\rbrace_i+\lvert y\rvert)", R"(\left\{ x\right\}_i+| y|)");
     sameLayout(R"(\left(0,1\right]+y)", R"(\left(\left.0,1\right]\right.+y)");
     sameLayout(R"(\sum_1^n+\int_0^1+\int\limits_a^b)", R"(\textstyle \sum\nolimits_1^n+\int\nolimits_0^1+\int\limits_a^b)", false);
-    sameLayout(R"({\textstyle\sum_1^n}+\sum_1^n)", R"({\textstyle\sum\nolimits_1^n}+\sum\limits_1^n)");
+    sameLayout(R"({\textstyle\sum_1^n}+\sum_1^n)", R"({\textstyle\sum\nolimits_1^n}+\userfont{Fastmark Display}{\textup{∑}}\limits_1^n)");
     sameLayout(R"(\frac{\sum_i x}{a_{\sum_j y}})", R"(\frac{\sum\nolimits_i x}{a_{\sum\nolimits_j y}})");
     sameLayout(R"(\sqrt[3]x+\binom nk+\hat y)", R"(\sqrt[3]{x}+\binom{n}{k}+\hat{y})");
     sameLayout(R"(\overbrace{x+y}^n+\underbrace{x}_m)", R"(\overbrace{x+y}{n}+\underbrace{x}{m})");
     sameLayout(R"(a\overset{!}{=}b\underset{?}{=}c)", R"(a\overset{=}{!}b\underset{=}{?}c)");
     sameLayout(R"(a\bmod n+\mathcal F)", R"(a\;\mathrm{mod}\; n+\mathrm{ℱ})");
+    sameLayout(R"(∫_0^1 f(x)+∏)", R"(\userfont{Fastmark Display}{\textup{∫}}\nolimits_0^1 f(x)+\userfont{Fastmark Display}{\textup{∏}})");
+    sameLayout(R"(∑n)", R"(\textstyle \sum n)", false);
+    sameLayout(R"(\text{∑}+\mathrm{sin})", R"(\text{∑}+\mathrm{sin})");
+    sameLayout(R"(\sqrt[\sum_i x]{x}+\begin{matrix}\prod_j y\end{matrix})",
+               R"(\sqrt[\sum\nolimits_i x]{x}+\begin{array}{c}\prod\nolimits_j y\end{array})");
+    sameLayout(R"(\overbrace{a}^{\sum_i x})", R"(\overbrace{a}{\sum\nolimits_i x})");
+    auto formulaImage = [&](const QString &tex, bool display) {
+        require(parseFormula(math, tex, display), "typography probe must parse");
+        return math.drawIntoImage(false, Qt::transparent);
+    };
+    for (const auto command : {R"(\int)", R"(\sum)", R"(\prod)"}) {
+        const auto small = formulaImage(command, false);
+        const auto large = formulaImage(command, true);
+        require(large.height() > small.height() * 1.2, "display operator must be larger than its inline form");
+    }
+    require(formulaImage(R"(\lim_{n\to\infty}a_n)", false).height() < formulaImage("x", false).height() * 5,
+            "infinity in a limit must fit the surrounding line");
+    require(formulaImage("f", true) != formulaImage(R"(\mathrm{f})", true), "variables must have a distinct italic face");
     require(parseFormula(math, R"(a\xleftarrow[g]{\text{long label}}b)", true), "double-labelled arrow");
     require(!parseFormula(math, R"(\unknowncommand{x})", true), "unsupported instructions must preserve source fallback");
 }

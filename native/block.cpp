@@ -324,7 +324,7 @@ class BlockBuilder {
                 break;
             JKQTMathText math;
             const double points = format.fontPointSize() > 0 ? format.fontPointSize() : style.font.pointSizeF();
-            math.setFontPointSize(points * (op == 'M' ? 1.15 : 1));
+            math.setFontPointSize(points * (op == 'M' ? 1.21 : 1.05));
             math.setFontColor(cf.hasProperty(QTextFormat::ForegroundBrush) ? cf.foreground().color()
                                                                            : style.palette.text().color());
             if (parseFormula(math, arg, op == 'M')) {

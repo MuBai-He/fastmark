@@ -1,5 +1,6 @@
 #include "formula.h"
 #include <QHash>
+#include <QFontDatabase>
 #include <QSet>
 #include <QStringList>
 #include <jkqtmathtext/jkqtmathtext.h>
@@ -145,11 +146,31 @@ QString alignedArrays(const QString &tex) {
     return parts.join(QString());
 }
 
-QString mathLayout(QString s, bool display) {
+// Register the embedded faces once, on first use by the preview.
+bool useMathFonts(JKQTMathText &math) {
+    static const bool available = [] {
+        for (const auto face : {"Regular", "Italic", "Bold", "BoldItalic", "Display"}) {
+            if (QFontDatabase::addApplicationFont(QStringLiteral(":/fastmark/math/%1.woff2").arg(face)) < 0)
+                return false;
+        }
+        return true;
+    }();
+    if (available && math.getFontMathRoman() != "Fastmark Math") {
+        // Keep the native math family available for symbols outside the TeX faces.
+        math.setFallbackFontSymbols(math.getFontMathRoman(), math.getFontEncodingMathRoman());
+        math.setFontMathRoman("Fastmark Math", MTFEUnicode);
+    }
+    return available;
+}
+
+QString mathLayout(QString s, bool display, bool useDisplayGlyphs) {
+    static const QHash<QString, QChar> displayGlyphs{
+        {"sum", u'∑'}, {"prod", u'∏'}, {"coprod", u'∐'}, {"int", u'∫'}, {"iint", u'∬'}, {"iiint", u'∭'},
+        {"oint", u'∮'}, {"bigcup", u'⋃'}, {"bigcap", u'⋂'}, {"bigvee", u'⋁'}, {"bigwedge", u'⋀'},
+        {"bigoplus", u'⨁'}, {"bigotimes", u'⨂'}, {"biguplus", u'⨄'}, {"bigodot", u'⨀'}, {"bigsqcup", u'⨆'}};
+
     static const QSet<QString> integrals{"int", "iint", "iiint", "iiiint", "oint", "oiint", "oiiint"};
-    static const QSet<QString> operators{
-        "sum",    "prod",   "coprod", "lim",      "limsup",   "liminf",    "max",      "min",     "sup",     "inf",
-        "bigcup", "bigcap", "bigvee", "bigwedge", "bigoplus", "bigotimes", "biguplus", "bigodot", "bigsqcup"};
+    static const QSet<QString> namedLimits{"lim", "limsup", "liminf", "max", "min", "sup", "inf"};
     static const QHash<QString, QString> aliases{
         {"lVert", "\\|"},  {"rVert", "\\|"},  {"Vert", "\\|"}, {"lvert", "|"},  {"rvert", "|"},  {"vert", "|"},
         {"lbrace", "\\{"}, {"rbrace", "\\}"}, {"lbrack", "["}, {"rbrack", "]"}, {"lparen", "("}, {"rparen", ")"}};
@@ -170,46 +191,102 @@ QString mathLayout(QString s, bool display) {
         QString symbol;
         qsizetype after;
     };
-    QList<int> fractionArguments{0};
+    enum Scope { Group, RootIndex, Cells };
+    struct MathStyle {
+        bool display;
+        Scope scope = Group;
+        bool cellDisplay = false;
+        unsigned smallArguments = 0; // low bit first, one bit per upcoming group
+    };
     bool scriptArgument = false;
     QList<Delimiter> delimiters;
-    QList<bool> styles{display};
+    QList<MathStyle> styles{{display}};
     for (qsizetype i = 0; i < s.size();) {
         const auto start = i++;
         if (s[start].isSpace())
             continue;
+        auto &style = styles.last();
         if (s[start] == '{') {
-            styles.append(styles.last() && !scriptArgument && fractionArguments.last() == 0);
-            if (fractionArguments.last() > 0)
-                --fractionArguments.last();
-            fractionArguments.append(0);
-        } else if (s[start] == '}' && styles.size() > 1) {
+            const bool childDisplay = style.display && !scriptArgument && !(style.smallArguments & 1);
+            style.smallArguments >>= 1;
+            styles.append(MathStyle{childDisplay});
+        } else if (styles.size() > 1 && ((s[start] == '}' && style.scope == Group) ||
+                                         (s[start] == ']' && style.scope == RootIndex))) {
             styles.removeLast();
-            fractionArguments.removeLast();
+        } else if (s[start] == '&' && style.scope == Cells) {
+            style.display = style.cellDisplay;
         }
+        const bool displayStyle = styles.last().display && !scriptArgument;
         scriptArgument = s[start] == '_' || s[start] == '^';
-        if (s[start] != '\\')
-            continue;
-        i = commandEnd(s, start);
-        const auto name = s.mid(start + 1, i - start - 1);
+        QString name;
+        const bool command = s[start] == '\\';
+        if (command) {
+            i = commandEnd(s, start);
+            name = s.mid(start + 1, i - start - 1);
+        } else {
+            if (s[start] < u'∏' || s[start] > u'⨆')
+                continue;
+            name = displayGlyphs.key(s[start]);
+            if (name.isEmpty())
+                continue;
+        }
         const auto literal = literalEnd(s, name, i);
         if (literal != i) {
             i = literal;
             continue;
         }
+        const auto next = skipSpaces(s, i);
+        if ((name == "begin" || name == "end") && next < s.size() && s[next] == '{') {
+            const auto end = s.indexOf('}', next + 1);
+            if (end < 0)
+                continue;
+            const auto env = s.mid(next + 1, end - next - 1);
+            const bool displayCells = env == "aligned" || env == "gathered";
+            if (displayCells || env.endsWith("matrix") || env == "cases" || env == "array") {
+                if (name == "begin")
+                    styles.append({displayCells, Cells, displayCells});
+                else if (styles.last().scope == Cells)
+                    styles.removeLast();
+                i = end + 1;
+                continue;
+            }
+        }
+        if (name == "\\" && styles.last().scope == Cells)
+            styles.last().display = styles.last().cellDisplay;
+        if (name == "sqrt" && next < s.size() && s[next] == '[') {
+            styles.append({false, RootIndex});
+            i = next + 1;
+            continue;
+        }
         if (name == "frac" || name == "dfrac" || name == "tfrac" || name == "binom")
-            fractionArguments.last() = 2;
+            styles.last().smallArguments = 3;
+        else if (name == "overset" || name == "underset" || name == "underbrace" || name == "overbrace")
+            styles.last().smallArguments = 2; // nativeArguments puts the annotation second
+        else if (name == "substack")
+            styles.last().smallArguments = 1;
         if (name == "displaystyle")
-            styles.last() = true;
+            styles.last().display = true;
         else if (name == "textstyle" || name == "scriptstyle" || name == "scriptscriptstyle")
-            styles.last() = false;
+            styles.last().display = false;
         const auto alias = aliases.constFind(name);
         if (alias != aliases.cend()) {
             s.replace(start, i - start, *alias);
             i = start + alias->size();
             continue;
         }
-        const auto next = skipSpaces(s, i);
+        const auto glyph = displayGlyphs.constFind(name);
+        if (glyph != displayGlyphs.cend() || integrals.contains(name) || namedLimits.contains(name)) {
+            QString op = "\\" + name;
+            if (useDisplayGlyphs && displayStyle && glyph != displayGlyphs.cend())
+                op = QStringLiteral("\\userfont{Fastmark Display}{\\textup{%1}}").arg(*glyph);
+            if (next < s.size() && (s[next] == '_' || s[next] == '^'))
+                op += !displayStyle || integrals.contains(name) ? "\\nolimits" : "\\limits";
+            else if (!command && next == i && next < s.size() && s[next].isLetter())
+                op += ' ';
+            s.replace(start, i - start, op);
+            i = start + op.size();
+            continue;
+        }
         if (next == s.size())
             continue;
         if (name == "left" || name == "right" || name == "middle") {
@@ -254,10 +331,6 @@ QString mathLayout(QString s, bool display) {
                     i += inner.size() + outer.size();
                 }
             }
-        } else if ((s[next] == '_' || s[next] == '^') && (integrals.contains(name) || operators.contains(name))) {
-            const QString placement = !styles.last() || integrals.contains(name) ? "\\nolimits" : "\\limits";
-            s.insert(i, placement);
-            i += placement.size();
         }
     }
     return s;
@@ -377,8 +450,10 @@ QString nativeArguments(QString s) {
 
 bool parseFormula(JKQTMathText &math, const QString &source, bool display) {
     const QString prefix = display ? "$" : "$\\textstyle ";
+    const bool fonts = useMathFonts(math);
     auto tex = source.trimmed();
     if (tex.contains('\\'))
-        tex = mathLayout(nativeArguments(alignedArrays(tex)), display);
+        tex = nativeArguments(tex);
+    tex = alignedArrays(mathLayout(tex, display, fonts));
     return math.parse(prefix + tex + "$") && math.getErrorList().isEmpty();
 }
