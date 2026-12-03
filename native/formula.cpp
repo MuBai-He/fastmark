@@ -177,7 +177,9 @@ QString mathLayout(QString s, bool display, bool embeddedFonts) {
 
     static const QSet<QString> integrals{"int", "iint", "iiint", "iiiint", "oint", "oiint", "oiiint"};
     static const QSet<QString> namedLimits{"lim", "limsup", "liminf", "max", "min", "sup", "inf"};
+    // The embedded TeX italic faces store dotless math i and j in private slots.
     static const QHash<QString, QString> symbolForms{
+        {"imath", QStringLiteral("\\mathit{\uE131}")}, {"jmath", QStringLiteral("\\mathit{\uE237}")},
         {"prime", "\\mathrm{′}"}, {"emptyset", "\\mathrm{∅}"}, {"varnothing", "\\userfont{Fastmark Variants}{\\textup{∅}}"},
         {"nexists", "\\userfont{Fastmark Variants}{\\textup{∄}}"}, {"complement", "\\userfont{Fastmark Variants}{\\textup{∁}}"}};
     static const QHash<QString, QString> aliases{
