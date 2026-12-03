@@ -1,82 +1,68 @@
 # Fastmark
 
-Linux 上的 KDE Markdown 编辑器。窗口和工具栏采用 KDE Frameworks 6，源码区使用 Qt 原生文本框及 KDE Markdown 语法高亮，主分支 `main` 使用 Qt 原生排版显示 Markdown，并用 JKQTMathText 离线绘制数学公式。
-
-兼容性分支 `compatibility/webengine` 保留 Qt WebEngine 和 KaTeX 预览，适合依赖 KaTeX 语法或浏览器预览行为的文档。
-
-## Arch Linux 安装与分发
-
-在已完整更新的 **x86_64 Arch Linux** 上，下载发行包后安装：
-
-```sh
-sudo pacman -U ./fastmark-0.1.0-1-x86_64.pkg.tar.zst
-fastmark
-```
-
-本地构建的安装包位于 `dist/arch/`。可以直接把这个 `.pkg.tar.zst` 文件发给其他 Arch 用户；安装时 pacman 会从配置的仓库补齐 Qt/KDE 等依赖，不需要 Rust、Cargo 或源码。包本身体积不包含这些共享依赖。此包针对当前 Arch 滚动发行版，不保证在旧系统或其他发行版上运行。
-
-安装后应用菜单中会出现 **Fastmark**，Dolphin 的 Markdown 文件“打开方式”中也可选择它。安装不会改动用户的默认编辑器。卸载用 `sudo pacman -R fastmark`。
-
-从本仓库生成二进制安装包、源码包和 SHA-256 校验文件：
-
-```sh
-sudo pacman -S --needed base-devel rust cmake python desktop-file-utils \
-    qt6-base jkqtplotter qt6-svg kxmlgui syntax-highlighting hicolor-icon-theme
-./scripts/package-arch.sh
-```
-
-已使用 rustup 的开发环境保留 rustup 和可用的 stable 工具链即可，不必替换为 rust 包。打包脚本由普通用户运行，不自动安装软件；它读取当前工作目录中的源码，生成带真实源码校验和的 `dist/arch/PKGBUILD` 和 `.SRCINFO`，使用 makepkg 构建并运行单元测试。`prepare()` 下载 Cargo.lock 锁定的依赖，后续编译与测试离线运行。缓存和所有发行产物都留在已忽略的 `dist/` 中。
-
-发布时同时提供 `fastmark-0.1.0-1.src.tar.gz`，收件人可以自行重建：
-
-```sh
-tar -xf fastmark-0.1.0-1.src.tar.gz
-cd fastmark
-makepkg -si
-```
-
-`SHA256SUMS` 可用于 `sha256sum -c SHA256SUMS` 检查传输完整性，不代替发布者签名。当前提供的是本地构建包，尚未发布到 Arch 官方仓库或 AUR。源码包包含应用源码和 PKGBUILD，首次构建仍需联网获取 Rust 依赖。
-
-## 运行
-
-在项目目录打开示例：
-
-```sh
-fastmark examples/示例.md
-```
-
-不带文件名会打开空白文档。也可以从文件管理器把一个本地 Markdown 文件拖到窗口中打开。工具栏可以切换编辑、双栏和预览，快捷键依次为 Ctrl+1、Ctrl+2、Ctrl+3。双栏模式下滚动任一侧，另一侧会跟随到对应的 Markdown 段落。可在“视图”菜单切换“双栏同步滚动”。
-
-Ctrl+N 新建，Ctrl+O 打开，Ctrl+S 保存，Ctrl+Shift+S 另存为，Ctrl+Z 撤销，Ctrl+W 关闭。切换或关闭有修改的文档时，会提示保存、放弃或取消。
+Fastmark 是面向 Linux 桌面的 Markdown 编辑器。你可以在同一个 KDE 窗口中编辑源码、对照排版，并离线预览数学公式。主分支使用 Rust 解析 Markdown，由 Qt 6 绘制正文、JKQTMathText 排版公式。
 
 ## 编辑与预览
 
-- 支持 CommonMark、表格、任务列表、删除线、脚注、引用、围栏代码块、链接和文档目录内的相对图片。HTTP(S) 链接点击后交给默认浏览器。原始 HTML 以文本显示。
-- 行内公式写作 `$x^2$`，块级公式使用 `$$…$$`。JKQTMathText 支持常用 TeX 数学语法，解析报错时显示公式源码。它与 KaTeX 的命令覆盖范围有差异。代码块和反引号内的美元符号按原文显示。
-- Rust 在后台将完整编辑快照解析为紧凑的二进制块，保留源码行范围。预览按视口构建 Qt 富文本布局，编辑后复用两端相同的块，最多缓存 96 个块的布局。单栏编辑时暂停预览更新。
-- 保存使用同目录临时文件和原子替换，保留 UTF-8 BOM、LF 或 CRLF 以及文末换行状态。发现已打开文件被外部修改时，可另存当前内容。
+- **双栏同步滚动**。在源码区或预览区滚动，另一侧会跟随到对应段落。专注写作时可切换到单栏编辑，校对排版时可切换到整页预览。
+- **Markdown 排版**。支持 CommonMark、表格、任务列表、删除线、脚注和围栏代码块。图片路径相对于文档目录解析，HTTP(S) 链接由默认浏览器打开，原始 HTML 按文本显示。
+- **数学公式**。用 `$x^2$` 写行内公式，用 `$$…$$` 写独立公式。解析失败时预览会显示公式源码。可用[公式排版对照](examples/公式排版对照.md)检查文档中常用的写法。
+- **文件保存**。以原子替换方式保存文档，保留 UTF-8 BOM、LF 或 CRLF 以及文末换行状态。保存前若发现文件已被其他程序修改，会提示另存。
 
-## 构建
+## 在 Arch Linux 上安装
 
-需要 Rust stable（1.89 或更新版本）、Cargo、CMake、C++20 编译器、Qt 6（Widgets、Concurrent）、JKQTMathText 6（Arch 软件包 jkqtplotter）及 KDE Frameworks 6（XmlGui、SyntaxHighlighting）的开发文件。本仓库的发行版在 x86-64 Arch Linux 上构建，动态链接系统 Qt、KF6 和数学排版库。其他发行版可用本机开发包重新编译。
+以下步骤适用于 x86_64 Arch Linux。先安装构建依赖。使用 rustup 且已安装 stable 工具链的用户可从命令中省去 `rust`。
+
+```sh
+sudo pacman -S --needed base-devel git rust cmake python desktop-file-utils \
+    qt6-base qt6-svg jkqtplotter kxmlgui syntax-highlighting hicolor-icon-theme
+git clone https://github.com/itachi114514/fastmark.git
+cd fastmark
+```
+
+在仓库根目录以普通用户运行打包脚本，再用 pacman 安装生成的包。
+
+```sh
+./scripts/package-arch.sh
+sudo pacman -U ./dist/arch/fastmark-0.1.0-1-x86_64.pkg.tar.zst
+```
+
+安装后可从应用菜单启动 **Fastmark**，也可在 Dolphin 的“打开方式”中选择它。打包脚本还会在 `dist/arch/` 中生成可供重建的源码包和 `SHA256SUMS`。
+
+## 使用
+
+运行 `fastmark` 新建空白文档，或用 `fastmark 文件.md` 打开已有文件。也可以直接将本地文件拖入窗口。在源码目录运行 `fastmark examples/示例.md` 即可试用示例。
+
+| 快捷键 | 操作 |
+| --- | --- |
+| `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | 切换到编辑 / 双栏 / 预览 |
+| `Ctrl+N` / `Ctrl+O` | 新建 / 打开 |
+| `Ctrl+S` / `Ctrl+Shift+S` | 保存 / 另存为 |
+
+双栏同步滚动默认开启，可在“视图”菜单切换。
+
+## 从源码构建与测试
+
+需要 Rust stable（1.89 或更新版本）、Cargo、CMake 3.20 或更新版本、C++20 编译器，以及 Qt 6.5 或更新版本（Widgets、Concurrent）、KDE Frameworks 6（XmlGui、SyntaxHighlighting）和 JKQTMathText 6 的开发文件。在仓库根目录运行以下命令，Cargo 会调用 CMake 构建原生界面。
 
 ```sh
 cargo build --release --locked
-./target/release/fastmark examples/示例.md
 cargo test --release --locked
+./target/release/fastmark examples/示例.md
 ```
 
-未安装时使用 `./target/release/fastmark` 运行。`fastmark --version` 查看版本，`fastmark --help` 查看命令行用法。`packaging/arch/PKGBUILD.in` 是打包模板，应通过打包脚本生成实际 PKGBUILD。
-
-Rust 入口、文件读写和 Markdown 解析在 `src/`。Qt/KDE 控件与预览适配在 `native/`，由 Cargo 自动调用 CMake 构建。界面配色跟随系统调色板。
-
-## 图形验证
-
-在可用的 Linux 图形会话中运行：
+图形回归测试需要 Linux 图形会话，会打开测试窗口，检查公式排版、滚动、视图切换及文件保存。
 
 ```sh
 cargo test --release --locked edit_scroll_and_preview -- --ignored --nocapture
-FASTMARK_TEST_SOFTWARE=1 cargo test --release --locked edit_scroll_and_preview -- --ignored --nocapture
 ```
 
-测试会打开含 1,001 个公式的文档，检查本地图片、表格、可视区公式、文末编辑后的布局复用、连续滚动、双栏联动、视图切换、保存以及重新打开文档。设置 `FASTMARK_TEST_SNAPSHOTS` 为目录可保存滚动截图。
+Rust 的文件读写与 Markdown 解析位于 [src/](src/)，Qt/KDE 编辑器与预览位于 [native/](native/)。原生预览与早期 WebEngine 版本的测试环境、数据和复现步骤见[预览性能报告](benchmarks/native-preview.md)。
+
+## 参与贡献
+
+欢迎通过 GitHub Issues 报告问题。涉及预览差异时，请附上能复现问题的最小 Markdown 示例、Fastmark 版本（`fastmark --version`）和预期显示效果。提交 Pull Request 前请运行单元测试，涉及界面交互的修改也请运行图形回归测试。
+
+## 许可证
+
+Fastmark 的项目代码采用 [MIT 许可证](LICENSE)。随程序分发的数学字体采用 [SIL Open Font License 1.1](assets/math/OFL.txt)。
