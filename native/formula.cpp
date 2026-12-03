@@ -1,4 +1,5 @@
 #include "formula.h"
+#include "formuladelimiters.h"
 #include <QHash>
 #include <QFontDatabase>
 #include <QSet>
@@ -313,6 +314,14 @@ QString mathLayout(QString s, bool display, bool embeddedFonts) {
                 }
             }
             if (name == "middle") {
+                if (!delimiters.isEmpty() && (symbol == "|" || symbol == "\\|" || symbol == "‖" || symbol == "∣" || symbol == "∥")) {
+                    const bool single = symbol == "|" || symbol == "∣";
+                    const QString mark = single ? QStringLiteral("\\userfont{FastmarkMiddleSingle}{|}")
+                                                : QStringLiteral("\\userfont{FastmarkMiddleDouble}{\\|}");
+                    s.replace(start, end - start, mark);
+                    i = start + mark.size();
+                    continue;
+                }
                 // JKQTMathText supports explicit sizes for interior separators.
                 const QString middle = "\\bigm";
                 s.replace(start, i - start, middle);
@@ -491,6 +500,8 @@ QString nativeArguments(QString s) {
 
 bool parseFormula(JKQTMathText &math, const QString &source, bool display) {
     const QString prefix = display ? "$" : "$\\textstyle ";
+    // Give horizontal braces enough depth for the central cusp at preview sizes.
+    math.setUnderbraceBraceSizeXFactor(1.0);
     const bool fonts = useMathFonts(math);
     auto tex = source.trimmed();
     if (tex.contains('\\'))
@@ -498,5 +509,9 @@ bool parseFormula(JKQTMathText &math, const QString &source, bool display) {
     if (tex.contains('\''))
         tex = primeScripts(tex);
     tex = alignedArrays(mathLayout(tex, display, fonts));
-    return math.parse(prefix + tex + "$") && math.getErrorList().isEmpty();
+    if (!math.parse(prefix + tex + "$") || !math.getErrorList().isEmpty())
+        return false;
+    if (source.contains("\\middle") || source.contains("\\overbrace") || source.contains("\\underbrace"))
+        layoutFormulaDelimiters(math);
+    return true;
 }

@@ -96,7 +96,7 @@ static void checkFormulaLayouts() {
         require(math.parse("$" + expected + "$") && math.getErrorList().isEmpty(),
                 "reference formula must parse");
         require(!image.isNull() && image == math.drawIntoImage(false, Qt::transparent),
-                "native formula layout differs from the reference");
+                qPrintable("native formula layout differs from the reference for " + tex));
     };
     sameLayout(
         R"(A_s=\begin{pmatrix}1&27\\0&1\end{pmatrix},\qquad A_s v=\begin{pmatrix}1+2\cdot27\\2\end{pmatrix})",
@@ -114,7 +114,7 @@ static void checkFormulaLayouts() {
     sameLayout(R"({\textstyle\sum_1^n}+\sum_1^n)", R"({\textstyle\sum\nolimits_1^n}+\userfont{Fastmark Display}{\textup{∑}}\limits_1^n)");
     sameLayout(R"(\frac{\sum_i x}{a_{\sum_j y}})", R"(\frac{\sum\nolimits_i x}{a_{\sum\nolimits_j y}})");
     sameLayout(R"(\sqrt[3]x+\binom nk+\hat y)", R"(\sqrt[3]{x}+\binom{n}{k}+\hat{y})");
-    sameLayout(R"(\overbrace{x+y}^n+\underbrace{x}_m)", R"(\overbrace{x+y}{n}+\underbrace{x}{m})");
+    sameLayout(R"(\overbrace{x+y}^n+\underbrace{x+y}_m)", R"(\overbrace{x+y}{n}+\underbrace{x+y}{m})");
     sameLayout(R"(a\overset{!}{=}b\underset{?}{=}c)", R"(a\overset{=}{!}b\underset{=}{?}c)");
     sameLayout(R"(a\bmod n+\mathcal F)", R"(a\;\mathrm{mod}\; n+\mathcal{F})");
     sameLayout(R"(∫_0^1 f(x)+∏)", R"(\userfont{Fastmark Display}{\textup{∫}}\nolimits_0^1 f(x)+\userfont{Fastmark Display}{\textup{∏}})");
@@ -122,7 +122,7 @@ static void checkFormulaLayouts() {
     sameLayout(R"(\text{∑}+\mathrm{sin})", R"(\text{∑}+\mathrm{sin})");
     sameLayout(R"(\sqrt[\sum_i x]{x}+\begin{matrix}\prod_j y\end{matrix})",
                R"(\sqrt[\sum\nolimits_i x]{x}+\begin{array}{c}\prod\nolimits_j y\end{array})");
-    sameLayout(R"(\overbrace{a}^{\sum_i x})", R"(\overbrace{a}{\sum\nolimits_i x})");
+    sameLayout(R"(\overbrace{a+b+c+d}^{\sum_i x})", R"(\overbrace{a+b+c+d}{\sum\nolimits_i x})");
     auto formulaImage = [&](const QString &tex, bool display) {
         require(parseFormula(math, tex, display), "typography probe must parse");
         return math.drawIntoImage(false, Qt::transparent);
@@ -159,6 +159,54 @@ static void checkFormulaLayouts() {
     require(parseFormula(math, R"(a\xleftarrow[g]{\text{long label}}b)", true), "double-labelled arrow");
     require(!parseFormula(math, R"(\unknowncommand{x})", true), "unsupported instructions must preserve source fallback");
 }
+// Count separate strokes that span nearly the full height of the rendered formula.
+static int fullHeightRules(const QImage &image) {
+    int rules = 0;
+    bool previous = false;
+    for (int x = 0; x < image.width(); ++x) {
+        int run = 0, longest = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            run = qAlpha(image.pixel(x, y)) > 40 ? run + 1 : 0;
+            longest = qMax(longest, run);
+        }
+        const bool tall = longest > image.height() * 0.7;
+        rules += tall && !previous;
+        previous = tall;
+    }
+    return rules;
+}
+
+static void checkStretchyDelimiters() {
+    JKQTMathText math;
+    math.setFontPointSize(24);
+    auto render = [&](const QString &tex) {
+        require(parseFormula(math, tex, true), "stretchy delimiter formula must parse");
+        return math.drawIntoImage(false, Qt::transparent, 2);
+    };
+    require(fullHeightRules(render(R"(\left|a\middle|\frac{x}{\frac{y}{z}}\middle\Vert b\right|)")) == 5,
+            "both middle delimiters must match the outer pair");
+    require(fullHeightRules(render(R"(\left|x\middle|\frac{1}{\left|b\middle|c\right|}\right|)")) == 3,
+            "inner middle bar must size to its own group");
+    require(fullHeightRules(render(R"(\left.\frac{x}{\frac{y}{z}}\middle|a\right.)")) == 1,
+            "middle bar must grow between invisible delimiters");
+    for (bool above : {true, false}) {
+        const auto brace = above ? QStringLiteral("\\overbrace") : QStringLiteral("\\underbrace");
+        const auto image = render(brace + "{xxxxxx}");
+        auto edge = [&](int x) {
+            for (int d = 0; d < image.height(); ++d) {
+                if (qAlpha(image.pixel(x, above ? d : image.height() - d - 1)) > 64)
+                    return d;
+            }
+            return image.height();
+        };
+        require(edge(image.width() / 4) - edge(image.width() / 2) >= 4, "brace must have a visible central cusp");
+        const auto wide = render(brace + (above ? "{x}^{\\text{a long label}}" : "{x}_{\\text{a long label}}"));
+        for (int y = 0; y < wide.height(); ++y)
+            require(!qAlpha(wide.pixel(0, y)) && !qAlpha(wide.pixel(wide.width() - 1, y)),
+                    "a wide label must not push the brace outside the image");
+    }
+}
+
 static void checkFormulaExamples(const QString &path) {
     QFile file(path);
     require(file.open(QIODevice::ReadOnly), "open formula examples");
@@ -279,6 +327,7 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
     try {
         checkPreviewReactivation();
         checkFormulaLayouts();
+        checkStretchyDelimiters();
         checkFormulaExamples(QFileInfo(QFile::decodeName(longExample)).dir().filePath("公式排版对照.md"));
         checkQuotesAndTasks();
         QTemporaryDir dir;
