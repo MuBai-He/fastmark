@@ -116,7 +116,7 @@ static void checkFormulaLayouts() {
     sameLayout(R"(\sqrt[3]x+\binom nk+\hat y)", R"(\sqrt[3]{x}+\binom{n}{k}+\hat{y})");
     sameLayout(R"(\overbrace{x+y}^n+\underbrace{x}_m)", R"(\overbrace{x+y}{n}+\underbrace{x}{m})");
     sameLayout(R"(a\overset{!}{=}b\underset{?}{=}c)", R"(a\overset{=}{!}b\underset{=}{?}c)");
-    sameLayout(R"(a\bmod n+\mathcal F)", R"(a\;\mathrm{mod}\; n+\mathrm{ℱ})");
+    sameLayout(R"(a\bmod n+\mathcal F)", R"(a\;\mathrm{mod}\; n+\mathcal{F})");
     sameLayout(R"(∫_0^1 f(x)+∏)", R"(\userfont{Fastmark Display}{\textup{∫}}\nolimits_0^1 f(x)+\userfont{Fastmark Display}{\textup{∏}})");
     sameLayout(R"(∑n)", R"(\textstyle \sum n)", false);
     sameLayout(R"(\text{∑}+\mathrm{sin})", R"(\text{∑}+\mathrm{sin})");
@@ -127,6 +127,17 @@ static void checkFormulaLayouts() {
         require(parseFormula(math, tex, display), "typography probe must parse");
         return math.drawIntoImage(false, Qt::transparent);
     };
+    sameLayout(R"(f'(x)+f''(x)+f'''(x))", R"(f^{\mathrm{′}}(x)+f^{\mathrm{′′}}(x)+f^{\mathrm{′′′}}(x))");
+    sameLayout(R"(x_i'+x'_i+x'^2+x'^{g'})", R"(x_i^{\mathrm{′}}+x^{\mathrm{′}}_i+x^{\mathrm{′}2}+x^{\mathrm{′}g^{\mathrm{′}}})");
+    sameLayout(R"(x'^\frac12)", R"(x^{\mathrm{′}\frac{1}{2}})");
+    sameLayout(R"(\text{Euler's}+\textit{Euler's})", R"(\text{Euler's}+\textit{Euler's})");
+    sameLayout(R"(x^\prime+y^{\prime\prime})", R"(x^{\mathrm{′}}+y^{\mathrm{′}\mathrm{′}})");
+    sameLayout(R"(\mathcal F)", R"(\userfont{Fastmark Calligraphic}{\textup{F}})");
+    for (bool display : {false, true}) {
+        require(formulaImage("x'", display) == formulaImage(R"(x^{\prime})", display), "equivalent derivative primes");
+        require(formulaImage(R"(\mathcal{F})", display) != formulaImage("F", display), "distinct calligraphic capital");
+        require(formulaImage(R"(\emptyset)", display) != formulaImage(R"(\varnothing)", display), "distinct empty sets");
+    }
     for (const auto command : {R"(\int)", R"(\sum)", R"(\prod)"}) {
         const auto small = formulaImage(command, false);
         const auto large = formulaImage(command, true);

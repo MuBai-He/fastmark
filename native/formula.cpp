@@ -47,7 +47,9 @@ qsizetype literalEnd(const QString &s, const QString &name, qsizetype pos) {
         const auto end = s.indexOf(s[pos], pos + 1);
         return end < 0 ? s.size() : end + 1;
     }
-    if (name == "text" || name == "mbox" || name == "operatorname") {
+    static const QSet<QString> textGroups{"text", "mbox", "operatorname", "textrm", "textsf", "texttt",
+                                          "textnormal", "textbf", "textmd", "textit", "textup", "textsc"};
+    if (textGroups.contains(name)) {
         auto arg = skipSpaces(s, pos);
         if (arg < s.size() && s[arg] == '{')
             return argumentEnd(s, arg);
@@ -149,7 +151,8 @@ QString alignedArrays(const QString &tex) {
 // Register the embedded faces once, on first use by the preview.
 bool useMathFonts(JKQTMathText &math) {
     static const bool available = [] {
-        for (const auto face : {"Regular", "Italic", "Bold", "BoldItalic", "Display"}) {
+        for (const auto face : {"Regular", "Italic", "Bold", "BoldItalic", "Display", "CalligraphicRegular",
+                                "CalligraphicBold", "Variants"}) {
             if (QFontDatabase::addApplicationFont(QStringLiteral(":/fastmark/math/%1.woff2").arg(face)) < 0)
                 return false;
         }
@@ -159,11 +162,12 @@ bool useMathFonts(JKQTMathText &math) {
         // Keep the native math family available for symbols outside the TeX faces.
         math.setFallbackFontSymbols(math.getFontMathRoman(), math.getFontEncodingMathRoman());
         math.setFontMathRoman("Fastmark Math", MTFEUnicode);
+        math.setFontCaligraphic("Fastmark Calligraphic", MTFEUnicode);
     }
     return available;
 }
 
-QString mathLayout(QString s, bool display, bool useDisplayGlyphs) {
+QString mathLayout(QString s, bool display, bool embeddedFonts) {
     static const QHash<QString, QChar> displayGlyphs{
         {"sum", u'∑'}, {"prod", u'∏'}, {"coprod", u'∐'}, {"int", u'∫'}, {"iint", u'∬'}, {"iiint", u'∭'},
         {"oint", u'∮'}, {"bigcup", u'⋃'}, {"bigcap", u'⋂'}, {"bigvee", u'⋁'}, {"bigwedge", u'⋀'},
@@ -171,6 +175,8 @@ QString mathLayout(QString s, bool display, bool useDisplayGlyphs) {
 
     static const QSet<QString> integrals{"int", "iint", "iiint", "iiiint", "oint", "oiint", "oiiint"};
     static const QSet<QString> namedLimits{"lim", "limsup", "liminf", "max", "min", "sup", "inf"};
+    static const QHash<QString, QString> symbolForms{
+        {"prime", "\\mathrm{′}"}, {"emptyset", "\\mathrm{∅}"}, {"varnothing", "\\userfont{Fastmark Variants}{\\textup{∅}}"}};
     static const QHash<QString, QString> aliases{
         {"lVert", "\\|"},  {"rVert", "\\|"},  {"Vert", "\\|"}, {"lvert", "|"},  {"rvert", "|"},  {"vert", "|"},
         {"lbrace", "\\{"}, {"rbrace", "\\}"}, {"lbrack", "["}, {"rbrack", "]"}, {"lparen", "("}, {"rparen", ")"}};
@@ -268,16 +274,16 @@ QString mathLayout(QString s, bool display, bool useDisplayGlyphs) {
             styles.last().display = true;
         else if (name == "textstyle" || name == "scriptstyle" || name == "scriptscriptstyle")
             styles.last().display = false;
-        const auto alias = aliases.constFind(name);
-        if (alias != aliases.cend()) {
-            s.replace(start, i - start, *alias);
-            i = start + alias->size();
+        const auto replacement = embeddedFonts && symbolForms.contains(name) ? symbolForms.value(name) : aliases.value(name);
+        if (!replacement.isEmpty()) {
+            s.replace(start, i - start, replacement);
+            i = start + replacement.size();
             continue;
         }
         const auto glyph = displayGlyphs.constFind(name);
         if (glyph != displayGlyphs.cend() || integrals.contains(name) || namedLimits.contains(name)) {
             QString op = "\\" + name;
-            if (useDisplayGlyphs && displayStyle && glyph != displayGlyphs.cend())
+            if (embeddedFonts && displayStyle && glyph != displayGlyphs.cend())
                 op = QStringLiteral("\\userfont{Fastmark Display}{\\textup{%1}}").arg(*glyph);
             if (next < s.size() && (s[next] == '_' || s[next] == '^'))
                 op += !displayStyle || integrals.contains(name) ? "\\nolimits" : "\\limits";
@@ -336,16 +342,41 @@ QString mathLayout(QString s, bool display, bool useDisplayGlyphs) {
     return s;
 }
 
-// Mathematical script capitals also work on systems without a dedicated calligraphic font.
-QString calligraphic(const QString &arg) {
-    static constexpr char32_t script[] = U"𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵";
-    QString symbols;
-    for (auto ch : QStringView(arg).sliced(1, arg.size() - 2)) {
-        if (ch < 'A' || ch > 'Z')
-            return "\\mathcal" + arg;
-        symbols += QString::fromUcs4(&script[ch.unicode() - 'A'], 1);
+// TeX puts a run of apostrophes and any following exponent in one superscript.
+QString primeScripts(const QString &s) {
+    QString out;
+    qsizetype copied = 0;
+    for (qsizetype i = 0; i < s.size();) {
+        const auto start = i++;
+        if (s[start] == '\\') {
+            i = commandEnd(s, start);
+            i = literalEnd(s, s.mid(start + 1, i - start - 1), i);
+            continue;
+        }
+        if (s[start] != '\'')
+            continue;
+        while (i < s.size() && s[i] == '\'')
+            ++i;
+        out += QStringView(s).sliced(copied, start - copied);
+        out += QStringLiteral("^{\\mathrm{") + QString(i - start, u'′') + "}";
+        if (i < s.size() && s[i] == '^') {
+            const auto arg = skipSpaces(s, i + 1);
+            if (arg < s.size() && s[arg] == '{') {
+                copied = i = arg + 1; // keep processing primes inside the explicit exponent
+                continue;
+            }
+            auto end = argumentEnd(s, arg);
+            if (arg < end && s[arg] == '\\')
+                end = literalEnd(s, s.mid(arg + 1, end - arg - 1), end);
+            if (end > arg) {
+                out += QStringView(s).sliced(arg, end - arg);
+                i = end;
+            }
+        }
+        out += '}';
+        copied = i;
     }
-    return "\\mathrm{" + symbols + "}";
+    return copied ? out + QStringView(s).sliced(copied) : s;
 }
 
 // TeX permits single-token arguments. The native parser requires groups and
@@ -416,9 +447,7 @@ QString nativeArguments(QString s) {
         if (args.size() != count)
             continue;
         QString replacement;
-        if (name == "mathcal") {
-            replacement = calligraphic(args[0]);
-        } else if (name == "boldsymbol")
+        if (name == "boldsymbol")
             replacement = "\\mathbfit" + args.first();
         else if (name == "pmod")
             replacement = "\\;(\\mathrm{mod}\\;" + args.first() + ")";
@@ -441,6 +470,12 @@ QString nativeArguments(QString s) {
         } else {
             replacement = s.mid(start, argsStart - start).trimmed() + args.join(QString());
         }
+        // A function used as an unbraced exponent must stay together with its arguments.
+        auto before = start;
+        while (before > 0 && s[before - 1].isSpace())
+            --before;
+        if (before >= 2 && s[before - 1] == '^' && s[before - 2] == '\'')
+            replacement = "{" + replacement + "}";
         if (QStringView(s).sliced(start, end - start) != replacement)
             s.replace(start, end - start, replacement);
     }
@@ -454,6 +489,8 @@ bool parseFormula(JKQTMathText &math, const QString &source, bool display) {
     auto tex = source.trimmed();
     if (tex.contains('\\'))
         tex = nativeArguments(tex);
+    if (tex.contains('\''))
+        tex = primeScripts(tex);
     tex = alignedArrays(mathLayout(tex, display, fonts));
     return math.parse(prefix + tex + "$") && math.getErrorList().isEmpty();
 }

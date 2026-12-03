@@ -8,6 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 from shutil import copyfile
 
+from fontTools import subset
 from fontTools.ttLib import TTFont
 
 
@@ -30,8 +31,12 @@ def include_upright_symbols(font, upright):
                 table.cmap[codepoint] = target
 
 
-def make_face(source, destination, family, style, upright=None):
+def make_face(source, destination, family, style, upright=None, codepoints=None):
     with TTFont(source, recalcTimestamp=False) as font:
+        if codepoints:
+            keep = subset.Subsetter()
+            keep.populate(unicodes=codepoints)
+            keep.subset(font)
         if upright:
             with TTFont(upright) as roman:
                 include_upright_symbols(font, roman)
@@ -65,4 +70,10 @@ if __name__ == "__main__":
                   source / f"KaTeX_Main-{'Bold' if 'Bold' in style else 'Regular'}.woff2"
                   if "Italic" in style else None)
     make_face(source / "KaTeX_Size2-Regular.woff2", dest / "Display.woff2", "Fastmark Display", "Regular")
+    for style in ["Regular", "Bold"]:
+        make_face(source / f"KaTeX_Caligraphic-{style}.woff2", dest / f"Calligraphic{style}.woff2",
+                  "Fastmark Calligraphic", style)
+    # The two TeX empty sets share a codepoint but come from different faces.
+    make_face(source / "KaTeX_AMS-Regular.woff2", dest / "Variants.woff2",
+              "Fastmark Variants", "Regular", codepoints=[0x2205])
     copyfile(source / "OFL.txt", dest / "OFL.txt")
