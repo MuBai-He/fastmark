@@ -178,6 +178,7 @@ QString mathLayout(QString s, bool display, bool embeddedFonts) {
     static const QHash<QString, QString> symbolForms{
         {"prime", "\\mathrm{′}"}, {"emptyset", "\\mathrm{∅}"}, {"varnothing", "\\userfont{Fastmark Variants}{\\textup{∅}}"}};
     static const QHash<QString, QString> aliases{
+        {"land", "\\wedge"}, {"lor", "\\vee"},
         {"lVert", "\\|"},  {"rVert", "\\|"},  {"Vert", "\\|"}, {"lvert", "|"},  {"rvert", "|"},  {"vert", "|"},
         {"lbrace", "\\{"}, {"rbrace", "\\}"}, {"lbrack", "["}, {"rbrack", "]"}, {"lparen", "("}, {"rparen", ")"}};
     // The native parser requires matching delimiter types. Nest two

@@ -134,6 +134,10 @@ static void checkFormulaLayouts() {
     sameLayout(R"(x^\prime+y^{\prime\prime})", R"(x^{\mathrm{′}}+y^{\mathrm{′}\mathrm{′}})");
     sameLayout(R"(\mathcal F)", R"(\userfont{Fastmark Calligraphic}{\textup{F}})");
     for (bool display : {false, true}) {
+        require(formulaImage(R"(P\land Q)", display) == formulaImage(R"(P\wedge Q)", display) &&
+                formulaImage(R"(P\land Q)", display) != formulaImage(R"(P\cap Q)", display), "logical AND");
+        require(formulaImage(R"(P\lor Q)", display) == formulaImage(R"(P\vee Q)", display) &&
+                formulaImage(R"(P\lor Q)", display) != formulaImage(R"(P\cup Q)", display), "logical OR");
         require(formulaImage("x'", display) == formulaImage(R"(x^{\prime})", display), "equivalent derivative primes");
         require(formulaImage(R"(\mathcal{F})", display) != formulaImage("F", display), "distinct calligraphic capital");
         require(formulaImage(R"(\emptyset)", display) != formulaImage(R"(\varnothing)", display), "distinct empty sets");
