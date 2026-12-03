@@ -11,23 +11,13 @@ Fastmark 是面向 Linux 桌面的 Markdown 编辑器。你可以在同一个 KD
 
 ## 在 Arch Linux 上安装
 
-以下步骤适用于 x86_64 Arch Linux。先安装构建依赖。使用 rustup 且已安装 stable 工具链的用户可从命令中省去 `rust`。
+在 x86_64 Arch Linux 上，可使用 yay 安装 [AUR 软件包 fastmark](https://aur.archlinux.org/packages/fastmark)。
 
 ```sh
-sudo pacman -S --needed base-devel git rust cmake python desktop-file-utils \
-    qt6-base qt6-svg jkqtplotter kxmlgui syntax-highlighting hicolor-icon-theme
-git clone https://github.com/itachi114514/fastmark.git
-cd fastmark
+yay -S fastmark
 ```
 
-在仓库根目录以普通用户运行打包脚本，再用 pacman 安装生成的包。
-
-```sh
-./scripts/package-arch.sh
-sudo pacman -U ./dist/arch/fastmark-0.1.0-1-x86_64.pkg.tar.zst
-```
-
-安装后可从应用菜单启动 **Fastmark**，也可在 Dolphin 的“打开方式”中选择它。打包脚本还会在 `dist/arch/` 中生成可供重建的源码包和 `SHA256SUMS`。
+安装后可从应用菜单启动 **Fastmark**，也可在 Dolphin 的“打开方式”中选择它。
 
 ## 使用
 
