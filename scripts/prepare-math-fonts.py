@@ -76,7 +76,7 @@ if __name__ == "__main__":
         make_face(source / f"KaTeX_Fraktur-{style}.woff2", dest / f"Fraktur{style}.woff2",
                   "Fastmark Fraktur", style)
     make_face(source / "KaTeX_Script-Regular.woff2", dest / "Script.woff2", "Fastmark Script", "Regular")
-    # The two TeX empty sets share a codepoint but come from different faces.
+    # Keep the AMS forms of the empty set, complement and negated existential quantifier.
     make_face(source / "KaTeX_AMS-Regular.woff2", dest / "Variants.woff2",
-              "Fastmark Variants", "Regular", codepoints=[0x2205])
+              "Fastmark Variants", "Regular", codepoints=[0x2201, 0x2204, 0x2205])
     copyfile(source / "OFL.txt", dest / "OFL.txt")

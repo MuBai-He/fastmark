@@ -133,6 +133,7 @@ static void checkFormulaLayouts() {
     sameLayout(R"(\text{Euler's}+\textit{Euler's})", R"(\text{Euler's}+\textit{Euler's})");
     sameLayout(R"(x^\prime+y^{\prime\prime})", R"(x^{\mathrm{′}}+y^{\mathrm{′}\mathrm{′}})");
     sameLayout(R"(\mathcal F)", R"(\userfont{Fastmark Calligraphic}{\textup{F}})");
+    sameLayout(R"(\nexists x\in\complement A)", R"(\userfont{Fastmark Variants}{\textup{∄}} x\in\userfont{Fastmark Variants}{\textup{∁}} A)");
     sameLayout(R"(\mathscr F+\mathfrak{RI})", R"(\userfont{Fastmark Script}{\textup{F}}+\userfont{Fastmark Fraktur}{\textup{RI}})");
     for (bool display : {false, true}) {
         require(formulaImage(R"(\mathscr{F})", display) != formulaImage(R"(\mathfrak{F})", display), "distinct script and fraktur");
