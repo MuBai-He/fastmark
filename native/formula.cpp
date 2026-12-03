@@ -152,7 +152,7 @@ QString alignedArrays(const QString &tex) {
 bool useMathFonts(JKQTMathText &math) {
     static const bool available = [] {
         for (const auto face : {"Regular", "Italic", "Bold", "BoldItalic", "Display", "CalligraphicRegular",
-                                "CalligraphicBold", "Variants"}) {
+                                "CalligraphicBold", "Script", "FrakturRegular", "FrakturBold", "Variants"}) {
             if (QFontDatabase::addApplicationFont(QStringLiteral(":/fastmark/math/%1.woff2").arg(face)) < 0)
                 return false;
         }
@@ -163,6 +163,8 @@ bool useMathFonts(JKQTMathText &math) {
         math.setFallbackFontSymbols(math.getFontMathRoman(), math.getFontEncodingMathRoman());
         math.setFontMathRoman("Fastmark Math", MTFEUnicode);
         math.setFontCaligraphic("Fastmark Calligraphic", MTFEUnicode);
+        math.setFontScript("Fastmark Script", MTFEUnicode);
+        math.setFontFraktur("Fastmark Fraktur", MTFEUnicode);
     }
     return available;
 }
@@ -384,7 +386,7 @@ QString primeScripts(const QString &s) {
 // takes the base before the annotation for its over/under instructions.
 QString nativeArguments(QString s) {
     static const QSet<QString> unary{"mathbb",     "mathsf", "mathrm",    "mathbf",   "mathcal",   "mathit", "mathtt",
-                                     "boldsymbol", "pmod",   "hat",       "bar",      "vec",       "dot",    "ddot",
+                                     "mathscr",    "mathfrak", "boldsymbol", "pmod",   "hat",       "bar",      "vec",       "dot",    "ddot",
                                      "widehat",    "tilde",  "widetilde", "overline", "underline", "sqrt"};
     static const QSet<QString> binary{"frac", "tfrac", "dfrac", "binom", "overset", "underset"};
     QList<qsizetype> commands;

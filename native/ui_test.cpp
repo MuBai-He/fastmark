@@ -133,7 +133,9 @@ static void checkFormulaLayouts() {
     sameLayout(R"(\text{Euler's}+\textit{Euler's})", R"(\text{Euler's}+\textit{Euler's})");
     sameLayout(R"(x^\prime+y^{\prime\prime})", R"(x^{\mathrm{′}}+y^{\mathrm{′}\mathrm{′}})");
     sameLayout(R"(\mathcal F)", R"(\userfont{Fastmark Calligraphic}{\textup{F}})");
+    sameLayout(R"(\mathscr F+\mathfrak{RI})", R"(\userfont{Fastmark Script}{\textup{F}}+\userfont{Fastmark Fraktur}{\textup{RI}})");
     for (bool display : {false, true}) {
+        require(formulaImage(R"(\mathscr{F})", display) != formulaImage(R"(\mathfrak{F})", display), "distinct script and fraktur");
         require(formulaImage(R"(P\land Q)", display) == formulaImage(R"(P\wedge Q)", display) &&
                 formulaImage(R"(P\land Q)", display) != formulaImage(R"(P\cap Q)", display), "logical AND");
         require(formulaImage(R"(P\lor Q)", display) == formulaImage(R"(P\vee Q)", display) &&
