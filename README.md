@@ -1,6 +1,8 @@
 # Fastmark
 
-Linux 上的 KDE Markdown 编辑器。窗口和工具栏采用 KDE Frameworks 6，源码区使用 Qt 原生文本框及 KDE Markdown 语法高亮，本实验分支用 Qt 原生排版绘制 Markdown，用 JKQTMathText 离线绘制数学公式。
+Linux 上的 KDE Markdown 编辑器。窗口和工具栏采用 KDE Frameworks 6，源码区使用 Qt 原生文本框及 KDE Markdown 语法高亮，主分支 `main` 使用 Qt 原生排版显示 Markdown，并用 JKQTMathText 离线绘制数学公式。
+
+兼容性分支 `compatibility/webengine` 保留 Qt WebEngine 和 KaTeX 预览，适合依赖 KaTeX 语法或浏览器预览行为的文档。
 
 ## Arch Linux 安装与分发
 
