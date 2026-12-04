@@ -21,6 +21,7 @@ class SourceEdit final : public QPlainTextEdit {
 };
 
 class Editor final : public KMainWindow {
+    Q_OBJECT
   public:
     Editor();
     void openPath(const QString &path);

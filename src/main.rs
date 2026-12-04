@@ -1,5 +1,6 @@
 mod bridge;
 mod document;
+mod language;
 mod markdown;
 
 use std::{
@@ -15,8 +16,10 @@ fn main() -> ExitCode {
     let mut path = None;
     let mut literal = false;
     let mut software = false;
-    let usage =
-        "用法: fastmark [--software-rendering] [--] [文件.md]\n       fastmark --help | --version";
+    let usage = language::message(
+        "Usage: fastmark [--software-rendering] [--] [file.md]\n       fastmark --help | --version",
+        "用法: fastmark [--software-rendering] [--] [文件.md]\n       fastmark --help | --version",
+    );
     for arg in std::env::args_os().skip(1) {
         if !literal && arg == "--" {
             literal = true;
@@ -27,7 +30,11 @@ fn main() -> ExitCode {
             continue;
         }
         if !literal && (arg == "-h" || arg == "--help") {
-            println!("Fastmark — KDE Markdown 编辑器\n{usage}");
+            let description = language::message(
+                "Fastmark — KDE Markdown editor",
+                "Fastmark — KDE Markdown 编辑器",
+            );
+            println!("{description}\n{usage}");
             return ExitCode::SUCCESS;
         }
         if !literal && (arg == "-V" || arg == "--version") {

@@ -227,7 +227,7 @@ void Preview::paintEvent(QPaintEvent *) {
     painter.fillRect(viewport()->rect(), palette().base());
     if (entries.empty()) {
         painter.setPen(palette().placeholderText().color());
-        painter.drawText(left(), margin + fontMetrics().ascent(), QStringLiteral("预览将在这里显示"));
+        painter.drawText(left(), margin + fontMetrics().ascent(), tr("Your preview will appear here"));
         return;
     }
     const auto pos = anchor();

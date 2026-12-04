@@ -3,11 +3,12 @@ pkgname=fastmark
 pkgver=@VERSION@
 pkgrel=1
 pkgdesc='Lightweight KDE Markdown editor with live preview and native math layout'
+url='https://github.com/itachi114514/fastmark'
 arch=('x86_64')
 license=('MIT' 'OFL-1.1')
 depends=('glibc' 'libgcc' 'libstdc++' 'qt6-base' 'jkqtplotter'
-         'qt6-svg' 'kxmlgui' 'syntax-highlighting' 'hicolor-icon-theme')
-makedepends=('cargo' 'cmake' 'python' 'desktop-file-utils')
+         'qt6-translations' 'qt6-svg' 'kxmlgui' 'syntax-highlighting' 'hicolor-icon-theme')
+makedepends=('cargo' 'cmake' 'qt6-tools' 'python' 'desktop-file-utils')
 # Rust already enables thin LTO; do not mix it with makepkg's C++ LTO or split debug.
 options=('!lto' '!debug')
 source=("$pkgname-$pkgver.tar.gz")
@@ -41,6 +42,17 @@ package() {
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/fastmark/LICENSE"
     install -Dm644 assets/math/OFL.txt "$pkgdir/usr/share/licenses/fastmark/math-fonts/OFL.txt"
     cp -r "$srcdir/third-party-licenses" "$pkgdir/usr/share/licenses/fastmark/"
-    install -Dm644 README.md "$pkgdir/usr/share/doc/fastmark/README.md"
-    install -Dm644 examples/示例.md "$pkgdir/usr/share/doc/fastmark/examples/example.md"
+    local docdir="$pkgdir/usr/share/doc/fastmark"
+    install -d "$docdir"
+    # Keep the other language and examples local. Link repository-only material upstream.
+    local readme
+    for readme in README.md README.en.md; do
+        sed -E -e "s@\]\((src/|native/)@]($url/tree/main/\1@g" \
+            -e "s@\]\((benchmarks/)@]($url/blob/main/\1@g" \
+            -e 's@\(LICENSE\)@(../../licenses/fastmark/LICENSE)@g' \
+            -e 's@\(assets/math/OFL\.txt\)@(../../licenses/fastmark/math-fonts/OFL.txt)@g' \
+            "$readme" > "$docdir/$readme"
+    done
+    install -Dm644 -t "$docdir/examples" \
+        examples/example.md examples/示例.md examples/formula-layout.md examples/公式排版对照.md
 }

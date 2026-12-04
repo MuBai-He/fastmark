@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "language.h"
 #include "preview.h"
 #include <KSyntaxHighlighting/Definition>
 #include <KSyntaxHighlighting/SyntaxHighlighter>
@@ -75,12 +76,12 @@ Editor::Editor() {
     qApp->installEventFilter(this);
     colors();
 
-    auto fileMenu = menuBar()->addMenu("文件(&F)");
-    auto editMenu = menuBar()->addMenu("编辑(&E)");
-    auto viewMenu = menuBar()->addMenu("视图(&V)");
+    auto fileMenu = menuBar()->addMenu(tr("&File"));
+    auto editMenu = menuBar()->addMenu(tr("&Edit"));
+    auto viewMenu = menuBar()->addMenu(tr("&View"));
     auto toolbar = new KToolBar(this, true, false);
     toolbar->setObjectName("mainToolBar");
-    toolbar->setWindowTitle("工具栏");
+    toolbar->setWindowTitle(tr("Toolbar"));
     toolbar->setMovable(false);
     toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     addToolBar(toolbar);
@@ -90,24 +91,24 @@ Editor::Editor() {
         connect(action, &QAction::triggered, this, fn);
         return action;
     };
-    add(fileMenu, "新建", "document-new", QKeySequence::New, [this] {
+    add(fileMenu, tr("New"), "document-new", QKeySequence::New, [this] {
         if (allowReplace()) {
             doc.reset(fastmark_document_new());
             install({}, {});
         }
     });
-    toolbar->addAction(add(fileMenu, "打开…", "document-open", QKeySequence::Open, [this] {
+    toolbar->addAction(add(fileMenu, tr("Open…"), "document-open", QKeySequence::Open, [this] {
         const auto name = QFileDialog::getOpenFileName(
-            this, "打开 Markdown 文件", path, "Markdown (*.md *.markdown *.mkd *.mdown);;所有文件 (*)");
+            this, tr("Open Markdown File"), path, tr("Markdown (*.md *.markdown *.mkd *.mdown);;All Files (*)"));
         if (!name.isEmpty())
             openPath(name);
     }));
-    toolbar->addAction(add(fileMenu, "保存", "document-save", QKeySequence::Save, [this] { save(); }));
-    add(fileMenu, "另存为…", "document-save-as", QKeySequence::SaveAs, [this] { save(true); });
+    toolbar->addAction(add(fileMenu, tr("Save"), "document-save", QKeySequence::Save, [this] { save(); }));
+    add(fileMenu, tr("Save As…"), "document-save-as", QKeySequence::SaveAs, [this] { save(true); });
     fileMenu->addSeparator();
-    add(fileMenu, "关闭", "window-close", QKeySequence::Close, [this] { close(); });
-    auto undo = add(editMenu, "撤销", "edit-undo", QKeySequence::Undo, [this] { source->undo(); });
-    auto redo = add(editMenu, "重做", "edit-redo", QKeySequence::Redo, [this] { source->redo(); });
+    add(fileMenu, tr("Close"), "window-close", QKeySequence::Close, [this] { close(); });
+    auto undo = add(editMenu, tr("Undo"), "edit-undo", QKeySequence::Undo, [this] { source->undo(); });
+    auto redo = add(editMenu, tr("Redo"), "edit-redo", QKeySequence::Redo, [this] { source->redo(); });
     undo->setEnabled(false);
     redo->setEnabled(false);
     connect(source, &QPlainTextEdit::undoAvailable, undo, &QAction::setEnabled);
@@ -115,7 +116,7 @@ Editor::Editor() {
 
     toolbar->addSeparator();
     auto group = new QActionGroup(this);
-    const QStringList names{"编辑", "双栏", "预览"};
+    const QStringList names{tr("Editor"), tr("Split View"), tr("Preview")};
     const QStringList icons{"document-edit", "view-split-left-right", "document-preview"};
     for (int i = 0; i < names.size(); ++i) {
         auto action = add(viewMenu, names[i], icons[i], QKeySequence(QString("Ctrl+%1").arg(i + 1)),
@@ -127,7 +128,7 @@ Editor::Editor() {
         toolbar->addAction(action);
     }
     viewMenu->addSeparator();
-    auto tracking = viewMenu->addAction("双栏同步滚动");
+    auto tracking = viewMenu->addAction(tr("Synchronize Scrolling"));
     tracking->setObjectName("syncScroll");
     tracking->setCheckable(true);
     tracking->setChecked(true);
@@ -151,7 +152,7 @@ Editor::Editor() {
     auto cursorChanged = [this] {
         const auto cursor = source->textCursor();
         position->setText(
-            QString("行 %1　列 %2").arg(cursor.blockNumber() + 1).arg(cursor.positionInBlock() + 1));
+            tr("Line %1, Column %2").arg(cursor.blockNumber() + 1).arg(cursor.positionInBlock() + 1));
     };
     connect(source, &QPlainTextEdit::cursorPositionChanged, this, cursorChanged);
     connect(source, &QPlainTextEdit::textChanged, preview, &Preview::edited);
@@ -224,7 +225,7 @@ void Editor::setMode(int mode) {
         source->setFocus();
 }
 void Editor::title() {
-    setWindowTitle((path.isEmpty() ? QString("未命名") : QFileInfo(path).fileName()) + "[*] — Fastmark");
+    setWindowTitle((path.isEmpty() ? tr("Untitled") : QFileInfo(path).fileName()) + "[*] — Fastmark");
     setWindowModified(source->document()->isModified());
 }
 void Editor::install(const QString &name, const QString &text) {
@@ -241,7 +242,7 @@ void Editor::openPath(const QString &name) {
     const auto result = QJsonDocument::fromJson(QByteArray(reply)).object();
     fastmark_string_free(reply);
     if (result.contains("error")) {
-        QMessageBox::warning(this, "无法打开文件", result["error"].toString());
+        QMessageBox::warning(this, tr("Cannot Open File"), result["error"].toString());
         return;
     }
     install(QFileInfo(name).absoluteFilePath(), result["text"].toString());
@@ -249,8 +250,8 @@ void Editor::openPath(const QString &name) {
 bool Editor::save(bool choose) {
     QString name = path;
     if (choose || name.isEmpty()) {
-        name = QFileDialog::getSaveFileName(this, "保存 Markdown 文件", path.isEmpty() ? "未命名.md" : path,
-                                            "Markdown (*.md *.markdown);;所有文件 (*)");
+        name = QFileDialog::getSaveFileName(this, tr("Save Markdown File"), path.isEmpty() ? tr("Untitled.md") : path,
+                                            tr("Markdown (*.md *.markdown);;All Files (*)"));
         if (name.isEmpty())
             return false;
     }
@@ -259,7 +260,7 @@ bool Editor::save(bool choose) {
             fastmark_save(doc.get(), QFile::encodeName(name).constData(), bytes.constData(), bytes.size())) {
         const auto msg = QString::fromUtf8(error);
         fastmark_string_free(error);
-        QMessageBox::warning(this, "保存失败", msg);
+        QMessageBox::warning(this, tr("Save Failed"), msg);
         return false;
     }
     if (name != path) {
@@ -273,7 +274,7 @@ bool Editor::save(bool choose) {
 bool Editor::allowReplace() {
     if (!source->document()->isModified())
         return true;
-    auto answer = QMessageBox::warning(this, "保存修改", "保存当前文档的修改？",
+    auto answer = QMessageBox::warning(this, tr("Save Changes"), tr("Save changes to the current document?"),
                                        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
                                        QMessageBox::Save);
     return answer == QMessageBox::Discard || (answer == QMessageBox::Save && save());
@@ -298,6 +299,7 @@ extern "C" int fastmark_kde_run(char *program, const char *file, bool software) 
     int argc = 1;
     char *argv[] = {program, nullptr};
     QApplication app(argc, argv);
+    installTranslations(app);
     QGuiApplication::setApplicationDisplayName("Fastmark");
     QApplication::setWindowIcon(QIcon::fromTheme("fastmark", QIcon(":/fastmark/fastmark.svg")));
     QPointer<Editor> window = new Editor;

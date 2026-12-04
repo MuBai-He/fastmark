@@ -1,0 +1,84 @@
+{
+  "code": {
+    "version": "Microsoft Visual Studio Code 1.149.0",
+    "command": [
+      "{repo}/dist/editor-tools/VSCode-linux-x64/code",
+      "--skip-welcome",
+      "--skip-release-notes",
+      "--disable-extensions",
+      "--user-data-dir",
+      "{profile}",
+      "{file}"
+    ],
+    "env": {}
+  },
+  "obsidian": {
+    "version": "1.15.1-1",
+    "command": [
+      "{repo}/dist/editor-tools/root/usr/lib/electron43/electron",
+      "{repo}/dist/editor-tools/root/usr/lib/obsidian/app.asar",
+      "obsidian://open?vault=bench-vault&file=sample"
+    ],
+    "env": {}
+  },
+  "zettlr": {
+    "version": "4.11.0-1",
+    "command": [
+      "/usr/lib/electron44/electron",
+      "{repo}/dist/editor-tools/root/usr/lib/zettlr/app.asar",
+      "{file}"
+    ],
+    "env": {}
+  },
+  "marktext": {
+    "version": "0.24.0",
+    "command": [
+      "{repo}/dist/editor-tools/marktext-linux-0.24.0/marktext",
+      "{file}"
+    ],
+    "env": {}
+  },
+  "typora": {
+    "version": "1.14.9",
+    "command": [
+      "{repo}/dist/editor-tools/bin/Typora-linux-x64/Typora",
+      "{file}"
+    ],
+    "env": {}
+  },
+  "kate": {
+    "version": "26.08.3-1",
+    "command": [
+      "{repo}/dist/editor-tools/root/usr/bin/kate",
+      "--new",
+      "{file}"
+    ],
+    "env": {
+      "LD_LIBRARY_PATH": "{repo}/dist/editor-tools/root/usr/lib",
+      "QT_PLUGIN_PATH": "{repo}/dist/editor-tools/root/usr/lib/qt6/plugins",
+      "XDG_DATA_DIRS": "{repo}/dist/editor-tools/root/usr/share:/usr/local/share:/usr/share"
+    }
+  },
+  "retext": {
+    "version": "8.1.0-2",
+    "command": [
+      "{repo}/dist/editor-tools/root/usr/bin/retext",
+      "{file}"
+    ],
+    "env": {
+      "PYTHONPATH": "{repo}/dist/editor-tools/root/usr/lib/python3.14/site-packages"
+    }
+  },
+  "marker": {
+    "version": "2023.05.02-2",
+    "command": [
+      "{repo}/dist/editor-tools/root/usr/bin/marker",
+      "{file}"
+    ],
+    "env": {
+      "LD_LIBRARY_PATH": "{repo}/dist/editor-tools/root/usr/lib",
+      "XDG_DATA_DIRS": "{repo}/dist/editor-tools/root/usr/share:/usr/local/share:/usr/share",
+      "GSETTINGS_SCHEMA_DIR": "{repo}/dist/editor-tools/root/usr/share/glib-2.0/schemas"
+    }
+  }
+}
