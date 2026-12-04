@@ -1,5 +1,7 @@
 # Fastmark 原生预览实验
 
+简体中文 · [English](native-preview.en.md)
+
 这组历史基准比较了 WebEngine 版本 `9c23878`（现保存在 `compatibility/webengine`）和原生预览的早期版本 `0186f77`。两版都用仓库的 Arch 配方构建。计时直接运行打包后的可执行文件。
 
 ## 实测结果

@@ -60,7 +60,7 @@ NAMES = {
     "kate": "Kate",
     "marker": "Marker",
 }
-CASES = {"short": "短文", "math": "1,000 个公式", "long": "6.6 万行长文"}
+CASES = {"short": "短文 / Short document", "math": "1,000 个公式 / 1,000 formulas", "long": "6.6 万行长文 / 66k lines"}
 # A unique sequence of printable blocks. The first line is ordinary editable text.
 WIDTHS = [2, 4, 1, 3, 2, 5]
 MARK = " ".join("█" * n for n in WIDTHS)
@@ -70,15 +70,15 @@ FIXTURES = {
     "long": (ROOT / "examples/长文综合测试.md").read_text(),
 }
 FIELDS = {
-    "open_ms": "启动 ms",
-    "edit_ms": "按键 ms",
-    "scroll_ms": "滚动 ms",
-    "save_ms": "保存 ms",
-    "open_cpu_ms": "启动 CPU ms",
-    "idle_cpu_pct": "首屏后 CPU %",
+    "open_ms": "启动 ms / Open (ms)",
+    "edit_ms": "按键 ms / Edit (ms)",
+    "scroll_ms": "滚动 ms / Scroll (ms)",
+    "save_ms": "保存 ms / Save (ms)",
+    "open_cpu_ms": "启动 CPU ms / Startup CPU (ms)",
+    "idle_cpu_pct": "首屏后 CPU % / CPU after first paint (%)",
     "pss_mib": "PSS MiB",
     "rss_mib": "RSS MiB",
-    "processes": "进程数",
+    "processes": "进程数 / Processes",
 }
 
 
@@ -400,14 +400,17 @@ def comparison(meta, rows, baseline):
     old_rows = [json.loads(line) for line in (baseline / "samples.jsonl").read_text().splitlines()]
     lines = [
         "",
-        "## 相对历史基线的变化",
+        "## 相对历史基线的变化 / Changes from baseline",
         "",
         (
             f"基线日期为 {old_meta['utc'][:10]}。每格为本次中位数减去基线中位数，单位见列头。"
             "仅对输入 SHA-256 一致且双方都取得数据的指标计算差值。"
         ),
         "",
-        "| 编辑器 | 文档 | " + " | ".join(FIELDS.values()) + " |",
+        f"Baseline dated {old_meta['utc'][:10]}. Each cell shows the current median minus the baseline median "
+        "in the units shown. Both runs must have data and matching input hashes.",
+        "",
+        "| 编辑器 / Editor | 文档 / Document | " + " | ".join(FIELDS.values()) + " |",
         "|---|---|" + "---:|" * len(FIELDS),
     ]
     for case, info in meta["fixtures"].items():
@@ -437,8 +440,9 @@ def comparison(meta, rows, baseline):
 
 def report(out, meta, rows, baseline=None):
     guide = os.path.relpath(ROOT / "benchmarks/editor-benchmark.md", out)
+    english_guide = os.path.relpath(ROOT / "benchmarks/editor-benchmark.en.md", out)
     lines = [
-        "# Markdown 桌面编辑器性能实测",
+        "# Markdown 桌面编辑器性能实测 / Desktop Markdown editor benchmark",
         "",
         f"{meta['utc'][:10]} · {meta['os']} · Linux {meta['kernel']} · {meta['cpu']} · {meta['ram_gib']} GiB RAM。",
         "",
@@ -447,14 +451,21 @@ def report(out, meta, rows, baseline=None):
             f"每个组合计划运行 {meta['runs']} 次。表中为各指标有效样本的中位数。完整次数表示从启动到滚动全部通过的轮数，逐项缺测见表后记录。"
         ),
         "",
+        f"{sum(r['status'] == 'ok' for r in rows)} of {len(rows)} runs completed all steps. "
+        f"Each combination was scheduled for {meta['runs']} runs. Values are medians of available samples. "
+        "See missing measurements below the tables.",
+        "",
         f"编辑器版本见 [environment.json](environment.json)，每轮结果见 [samples.jsonl](samples.jsonl)。测量定义和复现步骤见[基准说明]({guide})。",
+        "",
+        f"See [versions](environment.json), [raw samples](samples.jsonl), and the "
+        f"[measurement protocol]({english_guide}).",
     ]
     for case, info in meta["fixtures"].items():
         lines += [
             "",
-            f"## {CASES[case]}（{info['bytes']:,} 字节）",
+            f"## {CASES[case]}（{info['bytes']:,} bytes / 字节）",
             "",
-            "| 编辑器 | 完整次数 | " + " | ".join(FIELDS.values()) + " |",
+            "| 编辑器 / Editor | 完整次数 / Completed | " + " | ".join(FIELDS.values()) + " |",
             "|---|---:|" + "---:|" * len(FIELDS),
         ]
         for app in meta["editors"]:
@@ -474,13 +485,13 @@ def report(out, meta, rows, baseline=None):
             )
     issues = sorted(
         {
-            (r["editor"], r["fixture"], r.get("error", "先于保存快捷键自动落盘"))
+            (r["editor"], r["fixture"], r.get("error", "先于保存快捷键自动落盘 / Autosaved before Ctrl+S"))
             for r in rows
             if r["status"] != "ok" or r.get("autosaved")
         }
     )
     if issues:
-        lines += ["", "## 缺测记录", ""]
+        lines += ["", "## 缺测记录 / Missing measurements", ""]
         lines += [f"- {app} / {case} — {err}" for app, case, err in issues]
     if baseline:
         lines += comparison(meta, rows, baseline)
@@ -554,7 +565,7 @@ def main():
                 row = {"editor": app, "fixture": case, "run": run + 1, "status": "ok"}
                 config = configs[app]
                 if not shutil.which(config["command"][0]):
-                    row.update(status="unavailable", error="未找到可执行文件")
+                    row.update(status="unavailable", error="未找到可执行文件 / Executable not found")
                 else:
                     folder = out / f"{run + 1}-{case}-{app}"
                     folder.mkdir()

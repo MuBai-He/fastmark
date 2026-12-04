@@ -1,3 +1,4 @@
+use crate::language::message;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -22,7 +23,10 @@ fn version(meta: &fs::Metadata) -> (u64, u64, i64, i64, u64) {
     )
 }
 fn conflict() -> io::Error {
-    io::Error::other("磁盘文件已改变。可用“另存为”保留当前修改。")
+    io::Error::other(message(
+        "The file has changed on disk. Use Save As to keep your changes.",
+        "磁盘文件已改变。可用“另存为”保留当前修改。",
+    ))
 }
 
 impl Document {
@@ -33,7 +37,10 @@ impl Document {
         let mut raw = String::new();
         file.read_to_string(&mut raw)?;
         if raw.contains('\0') {
-            return Err(io::Error::other("文件包含二进制数据"));
+            return Err(io::Error::other(message(
+                "The file contains binary data.",
+                "文件包含二进制数据",
+            )));
         }
         if before != version(&file.metadata()?) {
             return Err(conflict());
@@ -63,7 +70,7 @@ impl Document {
         };
         let dir = target
             .parent()
-            .ok_or_else(|| io::Error::other("无效的文件名"))?;
+            .ok_or_else(|| io::Error::other(message("Invalid file name.", "无效的文件名")))?;
         let parent = File::open(dir)?;
         parent.lock()?; // Serialize concurrent Fastmark saves across the compare-and-rename.
         let check = || -> io::Result<()> {

@@ -12,7 +12,7 @@ archive="$output/fastmark-$version.tar.gz"
 tar --sort=name --mtime="@${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}" \
     --owner=0 --group=0 --numeric-owner \
     --transform="s,^,fastmark-$version/," -cf - \
-    Cargo.toml Cargo.lock rust-toolchain.toml build.rs LICENSE README.md AGENTS.md \
+    Cargo.toml Cargo.lock rust-toolchain.toml build.rs LICENSE README.md README.en.md AGENTS.md \
     src native assets examples packaging scripts | gzip -n > "$archive"
 checksum=$(sha256sum "$archive")
 checksum=${checksum%% *}

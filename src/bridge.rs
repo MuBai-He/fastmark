@@ -1,5 +1,6 @@
 use crate::{
     document::Document,
+    language::file_error,
     markdown::{self, Rendered},
 };
 use std::{
@@ -38,7 +39,7 @@ unsafe extern "C" fn fastmark_open(doc: &mut Document, p: *const c_char) -> *mut
             *doc = next;
             serde_json::json!({"text":text})
         }
-        Err(e) => serde_json::json!({"error":e.to_string()}),
+        Err(e) => serde_json::json!({"error":file_error(e)}),
     };
     owned(json.to_string())
 }
@@ -51,7 +52,7 @@ unsafe extern "C" fn fastmark_save(
 ) -> *mut c_char {
     match doc.save(unsafe { path(p) }, unsafe { utf8(text, len) }) {
         Ok(()) => std::ptr::null_mut(),
-        Err(e) => owned(e.to_string()),
+        Err(e) => owned(file_error(e)),
     }
 }
 #[unsafe(no_mangle)]

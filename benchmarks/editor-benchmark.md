@@ -1,5 +1,7 @@
 # Linux 桌面 Markdown 编辑器基准
 
+简体中文 · [English](editor-benchmark.en.md)
+
 这次在同一台 Ryzen 9 9950X 上运行了 11 款编辑器。每款分别打开短文、含 1,000 个公式的文档和 6.6 万行长文，每组独立启动三次。99 次中有 87 次完成了打开、编辑、保存和滚动。[全部指标及各组完成次数](editors-linux/report.md) · [逐轮原始数据](editors-linux/samples.jsonl) · [环境、版本与输入哈希](editors-linux/environment.json)
 
 ## Fastmark 和 ghostwriter

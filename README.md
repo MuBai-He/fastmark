@@ -1,5 +1,7 @@
 # Fastmark
 
+简体中文 · [English](README.en.md)
+
 Fastmark 是面向 Linux 桌面的 Markdown 编辑器。你可以在同一个 KDE 窗口中编辑源码、对照排版，并离线预览数学公式。主分支使用 Rust 解析 Markdown，由 Qt 6 绘制正文、JKQTMathText 排版公式。
 
 ## 编辑与预览
@@ -21,6 +23,8 @@ yay -S fastmark
 
 ## 使用
 
+Fastmark 按系统界面语言偏好使用简体中文或英语，其他语言默认使用英语。可用 `LANGUAGE=en fastmark` 或 `LANGUAGE=zh_CN fastmark` 临时切换，`--help` 也遵循同一设置。
+
 运行 `fastmark` 新建空白文档，或用 `fastmark 文件.md` 打开已有文件。也可以直接将本地文件拖入窗口。在源码目录运行 `fastmark examples/示例.md` 即可试用示例。
 
 | 快捷键 | 操作 |
@@ -33,7 +37,7 @@ yay -S fastmark
 
 ## 从源码构建与测试
 
-需要 Rust stable（1.89 或更新版本）、Cargo、CMake 3.20 或更新版本、C++20 编译器，以及 Qt 6.5 或更新版本（Widgets、Concurrent）、KDE Frameworks 6（XmlGui、SyntaxHighlighting）和 JKQTMathText 6 的开发文件。在仓库根目录运行以下命令，Cargo 会调用 CMake 构建原生界面。
+需要 Rust stable（1.89 或更新版本）、Cargo、CMake 3.20 或更新版本、C++20 编译器，以及 Qt 6.5 或更新版本（Widgets、Concurrent、LinguistTools，Arch 上由 `qt6-tools` 提供翻译工具，`qt6-translations` 提供标准控件译文）、KDE Frameworks 6（XmlGui、SyntaxHighlighting）和 JKQTMathText 6 的开发文件。在仓库根目录运行以下命令，Cargo 会调用 CMake 构建原生界面。
 
 ```sh
 cargo build --release --locked

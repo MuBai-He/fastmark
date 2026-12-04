@@ -1,14 +1,18 @@
-# Markdown 桌面编辑器性能实测
+# Markdown 桌面编辑器性能实测 / Desktop Markdown editor benchmark
 
 2026-12-03 · Arch Linux · Linux 7.3.6-zen1-1-zen · AMD Ryzen 9 9950X 16-Core Processor · 30.51 GiB RAM。
 
 共记录 99 轮，其中 87 次完成全部操作。每个组合计划运行 3 次。表中为各指标有效样本的中位数。完整次数表示从启动到滚动全部通过的轮数，逐项缺测见表后记录。
 
+87 of 99 runs completed all steps. Each combination was scheduled for 3 runs. Values are medians of available samples. See missing measurements below the tables.
+
 编辑器版本见 [environment.json](environment.json)，每轮结果见 [samples.jsonl](samples.jsonl)。测量定义和复现步骤见[基准说明](../editor-benchmark.md)。
 
-## 短文（2,670 字节）
+See [versions](environment.json), [raw samples](samples.jsonl), and the [measurement protocol](../editor-benchmark.en.md).
 
-| 编辑器 | 完整次数 | 启动 ms | 按键 ms | 滚动 ms | 保存 ms | 启动 CPU ms | 首屏后 CPU % | PSS MiB | RSS MiB | 进程数 |
+## 短文 / Short document（2,670 bytes / 字节）
+
+| 编辑器 / Editor | 完整次数 / Completed | 启动 ms / Open (ms) | 按键 ms / Edit (ms) | 滚动 ms / Scroll (ms) | 保存 ms / Save (ms) | 启动 CPU ms / Startup CPU (ms) | 首屏后 CPU % / CPU after first paint (%) | PSS MiB | RSS MiB | 进程数 / Processes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Fastmark | 3/3 | 123.8 | 8.7 | 8.9 | 5.1 | 100.0 | 0.0 | 44.5 | 113.0 | 1 |
 | ghostwriter | 3/3 | 933.7 | 8.3 | 8.7 | 5.1 | 900.0 | 1.5 | 427.2 | 719.1 | 5 |
@@ -22,9 +26,9 @@
 | Kate | 3/3 | 166.6 | 8.1 | 8.7 | 5.1 | 150.0 | 0.5 | 53.3 | 121.7 | 1 |
 | Marker | 3/3 | 219.1 | 8.6 | 8.5 | 5.1 | 300.0 | 3.5 | 371.1 | 585.8 | 6 |
 
-## 1,000 个公式（47,844 字节）
+## 1,000 个公式 / 1,000 formulas（47,844 bytes / 字节）
 
-| 编辑器 | 完整次数 | 启动 ms | 按键 ms | 滚动 ms | 保存 ms | 启动 CPU ms | 首屏后 CPU % | PSS MiB | RSS MiB | 进程数 |
+| 编辑器 / Editor | 完整次数 / Completed | 启动 ms / Open (ms) | 按键 ms / Edit (ms) | 滚动 ms / Scroll (ms) | 保存 ms / Save (ms) | 启动 CPU ms / Startup CPU (ms) | 首屏后 CPU % / CPU after first paint (%) | PSS MiB | RSS MiB | 进程数 / Processes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Fastmark | 3/3 | 121.3 | 8.3 | 8.7 | 5.1 | 110.0 | 0.0 | 42.4 | 102.5 | 1 |
 | ghostwriter | 3/3 | 737.3 | 8.2 | 8.7 | 5.1 | 860.0 | 1.0 | 446.9 | 731.9 | 5 |
@@ -38,9 +42,9 @@
 | Kate | 3/3 | 167.7 | 8.7 | 8.6 | 5.1 | 150.0 | 0.5 | 50.9 | 114.8 | 1 |
 | Marker | 3/3 | 242.5 | 15.1 | 8.5 | 25.4 | 340.0 | 3.5 | 372.0 | 584.0 | 6 |
 
-## 6.6 万行长文（2,003,303 字节）
+## 6.6 万行长文 / 66k lines（2,003,303 bytes / 字节）
 
-| 编辑器 | 完整次数 | 启动 ms | 按键 ms | 滚动 ms | 保存 ms | 启动 CPU ms | 首屏后 CPU % | PSS MiB | RSS MiB | 进程数 |
+| 编辑器 / Editor | 完整次数 / Completed | 启动 ms / Open (ms) | 按键 ms / Edit (ms) | 滚动 ms / Scroll (ms) | 保存 ms / Save (ms) | 启动 CPU ms / Startup CPU (ms) | 首屏后 CPU % / CPU after first paint (%) | PSS MiB | RSS MiB | 进程数 / Processes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Fastmark | 3/3 | 501.2 | 8.3 | 15.6 | 5.1 | 480.0 | 0.0 | 99.3 | 171.9 | 1 |
 | ghostwriter | 3/3 | 2405.9 | 145.3 | 8.5 | 5.2 | 2460.0 | 109.6 | 819.9 | 1105.7 | 5 |
@@ -54,7 +58,7 @@
 | Kate | 3/3 | 204.5 | 8.8 | 8.7 | 5.1 | 170.0 | 0.5 | 61.8 | 131.4 | 1 |
 | Marker | 0/3 | — | — | — | — | — | — | — | — | — |
 
-## 缺测记录
+## 缺测记录 / Missing measurements
 
 - apostrophe / long — visible deletion: timeout (60s)
 - marker / long — document marker: timeout (60s)

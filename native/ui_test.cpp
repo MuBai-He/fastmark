@@ -1,8 +1,10 @@
 // This archive member is referenced only by Rust's GUI integration test.
 #include "editor.h"
+#include "language.h"
 #include "formula.h"
 #include <jkqtmathtext/jkqtmathtext.h>
 #include "preview.h"
+#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
 #include <QDebug>
@@ -320,11 +322,15 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
     int argc = 1;
     char *argv[] = {name, nullptr};
     QApplication app(argc, argv);
+    installTranslations(app);
     app.setQuitOnLastWindowClosed(false);
     Editor window;
     window.show();
     tick(10);
     try {
+        const bool zh = fastmark_uses_chinese();
+        require(window.windowTitle().startsWith(zh ? "未命名" : "Untitled"), "localized window title");
+        require(window.findChild<QAction *>("mode1")->text() == (zh ? "双栏" : "Split View"), "localized view action");
         checkPreviewReactivation();
         checkFormulaLayouts();
         checkStretchyDelimiters();
@@ -332,6 +338,16 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
         checkQuotesAndTasks();
         QTemporaryDir dir;
         require(dir.isValid(), "temporary directory");
+        bool localizedError = false;
+        QTimer::singleShot(0, [&] {
+            if (auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                localizedError = prompt->windowTitle() == (zh ? "无法打开文件" : "Cannot Open File") &&
+                    prompt->text().startsWith(zh ? "找不到文件或目录。" : "File or directory not found.");
+                prompt->accept();
+            }
+        });
+        window.openPath(dir.filePath("missing.md"));
+        require(localizedError, "localized file error");
         const auto path = dir.filePath("notes.md");
         QByteArray text = "# Field notes\n\n$x^2$\n\n- [x] item\n\n|a|b|\n|-|-|\n|1|2|\n\n![icon](sample.svg)\n\n";
         for (int i = 0; i < 1000; ++i)
@@ -458,11 +474,15 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
         window.source->insertPlainText("draft ");
         auto example = QUrl::fromLocalFile(QFile::decodeName(longExample));
         require(dropFiles(window.source->viewport(), {example}), "file drop on editor rejected");
-        QTimer::singleShot(0, [] {
-            if (auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        bool localizedSaveButton = false;
+        QTimer::singleShot(0, [&] {
+            if (auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                localizedSaveButton = prompt->button(QMessageBox::Save)->text().contains(zh ? "保存" : "Save");
                 prompt->done(QMessageBox::Cancel);
+            }
         });
         tick(100);
+        require(localizedSaveButton, "localized standard save button");
         require(window.source->markdownText() == "draft # Third page" && window.isWindowModified(),
                 "cancelled drop replaced the draft");
         require(window.save(), "save draft");
