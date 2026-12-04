@@ -49,6 +49,14 @@ cargo test --release --locked edit_scroll_and_preview -- --ignored --nocapture
 
 Rust 的文件读写与 Markdown 解析位于 [src/](src/)，Qt/KDE 编辑器与预览位于 [native/](native/)。原生预览与早期 WebEngine 版本的测试环境、数据和复现步骤见[预览性能报告](benchmarks/native-preview.md)。
 
+## 编辑器性能基准
+
+[Linux 编辑器横向基准](benchmarks/editor-benchmark.md)涵盖 Fastmark、ghostwriter、Typora、Obsidian、VS Code 等 11 款编辑器，提供启动、按键、滚动、保存、CPU、内存和磁盘数据。优化后运行以下命令即可重新构建 Fastmark，生成与仓库基线的对比报告。
+
+```sh
+python scripts/bench-editors.py --editors fastmark --baseline benchmarks/editors-linux
+```
+
 ## 参与贡献
 
 欢迎通过 GitHub Issues 报告问题。涉及预览差异时，请附上能复现问题的最小 Markdown 示例、Fastmark 版本（`fastmark --version`）和预期显示效果。提交 Pull Request 前请运行单元测试，涉及界面交互的修改也请运行图形回归测试。
