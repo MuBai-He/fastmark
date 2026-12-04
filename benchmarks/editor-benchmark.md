@@ -2,6 +2,8 @@
 
 简体中文 · [English](editor-benchmark.en.md)
 
+本报告记录默认编辑视图的文件操作。有关实际排版后的首屏、文末跳转和内存，请见[四档 Markdown 预览实测](markdown-preview.md)。
+
 这次在同一台 Ryzen 9 9950X 上运行了 11 款编辑器。每款分别打开短文、含 1,000 个公式的文档和 6.6 万行长文，每组独立启动三次。99 次中有 87 次完成了打开、编辑、保存和滚动。[全部指标及各组完成次数](editors-linux/report.md) · [逐轮原始数据](editors-linux/samples.jsonl) · [环境、版本与输入哈希](editors-linux/environment.json)
 
 ## Fastmark 和 ghostwriter

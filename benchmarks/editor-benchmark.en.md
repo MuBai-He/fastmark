@@ -2,6 +2,8 @@
 
 [简体中文](editor-benchmark.md) · English
 
+This report measures file operations in default editor views. For rendered first-page latency, navigation to the end and memory across four sizes, see the [Markdown preview benchmark](markdown-preview.en.md).
+
 Eleven editors ran on the same Ryzen 9 9950X. Each editor opened a short document, a document with 1,000 formulas, and a 66k-line document in three fresh processes per workload. Of 99 runs, 87 completed opening, editing, saving, and scrolling. [All metrics and completion counts](editors-linux/report.md) · [Raw samples](editors-linux/samples.jsonl) · [Environment, versions, and input hashes](editors-linux/environment.json)
 
 ## Fastmark and ghostwriter

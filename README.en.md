@@ -55,10 +55,10 @@ The Rust file I/O and Markdown parser are in [src/](src/). The Qt/KDE editor and
 
 ## Editor benchmarks
 
-The [Linux editor benchmark](benchmarks/editor-benchmark.en.md) compares 11 editors including Fastmark, ghostwriter, Typora, Obsidian, and VS Code. It covers startup, keystroke and scroll latency, saving, CPU, memory, and disk usage. To rebuild Fastmark and compare it against the recorded baseline, run the following command.
+The [Markdown preview benchmark](benchmarks/markdown-preview.en.md) measures startup, first preview, jump to end and memory across four file sizes and 11 editors. Run the command below to rebuild Fastmark and compare each size with the baseline. Historical keystroke and save measurements are in the [default-view benchmark](benchmarks/editor-benchmark.en.md).
 
 ```sh
-python scripts/bench-editors.py --editors fastmark --baseline benchmarks/editors-linux
+python scripts/bench-editors.py --editors fastmark --baseline benchmarks/render-linux
 ```
 
 ## Contributing

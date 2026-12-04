@@ -55,10 +55,10 @@ Rust 的文件读写与 Markdown 解析位于 [src/](src/)，Qt/KDE 编辑器与
 
 ## 编辑器性能基准
 
-[Linux 编辑器横向基准](benchmarks/editor-benchmark.md)涵盖 Fastmark、ghostwriter、Typora、Obsidian、VS Code 等 11 款编辑器，提供启动、按键、滚动、保存、CPU、内存和磁盘数据。优化后运行以下命令即可重新构建 Fastmark，生成与仓库基线的对比报告。
+[11 款编辑器的 Markdown 预览实测](benchmarks/markdown-preview.md)比较四种文件大小下的启动、首屏预览、跳至文末和内存占用。优化后用以下命令重新构建 Fastmark，查看各档相对基线的变化。历史的按键与保存数据见[默认视图基准](benchmarks/editor-benchmark.md)。
 
 ```sh
-python scripts/bench-editors.py --editors fastmark --baseline benchmarks/editors-linux
+python scripts/bench-editors.py --editors fastmark --baseline benchmarks/render-linux
 ```
 
 ## 参与贡献

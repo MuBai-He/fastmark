@@ -9,20 +9,29 @@ import os
 import platform
 import re
 import shutil
-import signal
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
+import bench_render as render
 import numpy as np
 import PIL
 import psutil
+from bench_desktop import (
+    display_image,
+    isolated_env,
+    keys,
+    snapshot,
+    stop_group,
+    wait,
+    write_json,
+)
 from bench_x11 import Screen
-from PIL import ImageGrab
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = {
@@ -60,7 +69,11 @@ NAMES = {
     "kate": "Kate",
     "marker": "Marker",
 }
-CASES = {"short": "短文 / Short document", "math": "1,000 个公式 / 1,000 formulas", "long": "6.6 万行长文 / 66k lines"}
+CASES = {
+    "short": "短文 / Short document",
+    "math": "1,000 个公式 / 1,000 formulas",
+    "long": "6.6 万行长文 / 66k lines",
+}
 # A unique sequence of printable blocks. The first line is ordinary editable text.
 WIDTHS = [2, 4, 1, 3, 2, 5]
 MARK = " ".join("█" * n for n in WIDTHS)
@@ -82,17 +95,8 @@ FIELDS = {
 }
 
 
-def write_json(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-
-
 def fixture(name):
     return (MARK + "\n\n" + FIXTURES[name]).encode()
-
-
-def display_image():
-    return ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
 
 
 def find_marker(image):
@@ -115,87 +119,6 @@ def find_marker(image):
                 continue
             return int(edges[j - 4]), i * 4, int(edges[j + 7]), round(unit)
     return None
-
-
-def wait(check, proc, seconds, label):
-    end = time.monotonic() + seconds
-    while True:
-        result = check()
-        if result:
-            return result
-        if proc.poll() is not None:
-            raise RuntimeError(f"{label}: process exited ({proc.returncode})")
-        if time.monotonic() >= end:
-            raise RuntimeError(f"{label}: timeout ({seconds:g}s)")
-        time.sleep(0.005)
-
-
-def keys(screen, *names):
-    for name in names:
-        screen.press(name, 1)
-    for name in reversed(names):
-        screen.press(name, 0)
-
-
-def snapshot(pid, memory=False):
-    root = psutil.Process(pid)
-    cpu, pss, rss = {}, 0, 0
-    for p in [root, *root.children(recursive=True)]:
-        try:
-            t = p.cpu_times()
-            cpu[(p.pid, p.create_time())] = t.user + t.system
-            if memory:
-                with open(f"/proc/{p.pid}/smaps_rollup") as f:
-                    values = {
-                        parts[0]: int(parts[1])
-                        for line in f
-                        if (parts := line.split())[0] in ("Rss:", "Pss:")
-                    }
-                pss += values["Pss:"]
-                rss += values["Rss:"]
-        except (FileNotFoundError, ProcessLookupError, psutil.NoSuchProcess):
-            continue
-    return cpu, pss / 1024, rss / 1024
-
-
-def isolated_env(home):
-    env = os.environ.copy()
-    for name in (
-        "WAYLAND_DISPLAY",
-        "SESSION_MANAGER",
-        "DBUS_SESSION_BUS_ADDRESS",
-        "XDG_CURRENT_DESKTOP",
-        "DESKTOP_STARTUP_ID",
-        "GTK_MODULES",
-    ):
-        env.pop(name, None)
-    env.update(
-        HOME=str(home),
-        QT_QPA_PLATFORM="xcb",
-        GDK_BACKEND="x11",
-        ELECTRON_OZONE_PLATFORM_HINT="x11",
-        XDG_SESSION_TYPE="x11",
-        QT_SCALE_FACTOR="1",
-        GDK_SCALE="1",
-        LIBGL_ALWAYS_SOFTWARE="1",
-        GSETTINGS_BACKEND="memory",
-        GTK_USE_PORTAL="0",
-        QT_IM_MODULE="simple",
-        GTK_IM_MODULE="simple",
-        XMODIFIERS="@im=none",
-        LC_ALL="C.UTF-8",
-    )
-    for name, directory in (
-        ("CONFIG_HOME", ".config"),
-        ("DATA_HOME", ".local/share"),
-        ("CACHE_HOME", ".cache"),
-        ("STATE_HOME", ".local/state"),
-        ("RUNTIME_DIR", "runtime"),
-    ):
-        d = home / directory
-        d.mkdir(parents=True, mode=0o700, exist_ok=True)
-        env["XDG_" + name] = str(d)
-    return env
 
 
 def setup_app(app, home, vault, version):
@@ -225,20 +148,7 @@ def setup_app(app, home, vault, version):
         )
 
 
-def stop_group(proc):
-    try:
-        os.killpg(proc.pid, signal.SIGTERM)
-        proc.wait(timeout=2)
-    except (ProcessLookupError, subprocess.TimeoutExpired):
-        pass
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    proc.wait()
-
-
-def sample(screen, app, config, case, output, timeout, row):
+def sample(screen, app, config, case, output, timeout, row, preview):
     with tempfile.TemporaryDirectory() as temp:
         home = Path(temp)
         env = isolated_env(home)
@@ -247,15 +157,30 @@ def sample(screen, app, config, case, output, timeout, row):
         vault = home / "bench-vault"
         vault.mkdir()
         doc = vault / "sample.md"
-        doc.write_bytes(fixture(case))
+        doc.write_bytes(render.fixture(case) if preview else fixture(case))
         setup_app(app, home, vault, config["version"])
         command = [s.format(file=doc, vault=vault, profile=home / "profile") for s in config["command"]]
+        if preview:
+            render.prepare(app, home, vault, command, env)
+            # i3 processes the previous client's unmap asynchronously, outside the timed run.
+            until = time.monotonic() + 2
+            while screen.root_has_items("_NET_CLIENT_LIST"):
+                if time.monotonic() >= until:
+                    raise RuntimeError("previous application window still mapped")
+                time.sleep(0.01)
         with (output / "app.log").open("w") as log:
             start = time.perf_counter()
             proc = subprocess.Popen(
-                command, cwd=home, env=env, stdout=log, stderr=log, start_new_session=True
+                command,
+                cwd=vault if preview else home,
+                env=env,
+                stdout=log,
+                stderr=log,
+                start_new_session=True,
             )
             try:
+                if preview:
+                    return render.observe(screen, proc, start, app, output, timeout, row)
                 wait(lambda: find_marker(display_image()), proc, timeout, "document marker")
                 row["open_ms"] = (time.perf_counter() - start) * 1000
                 row["open_cpu_ms"] = 1000 * sum(snapshot(proc.pid)[0].values())
@@ -369,6 +294,7 @@ def machine_details():
 
 
 def metadata(configs, args):
+    make_fixture = render.fixture if args.mode == "preview" else fixture
     cpu = next(
         (
             line.split(":", 1)[1].strip()
@@ -379,6 +305,7 @@ def metadata(configs, args):
     )
     return dict(
         **machine_details(),
+        mode=args.mode,
         utc=datetime.now(timezone.utc).isoformat(),
         kernel=platform.release(),
         cpu=cpu,
@@ -389,14 +316,20 @@ def metadata(configs, args):
         timeout=args.timeout,
         editors=configs,
         fixtures={
-            k: {"bytes": len(fixture(k)), "sha256": hashlib.sha256(fixture(k)).hexdigest()}
+            k: {"bytes": len(make_fixture(k)), "sha256": hashlib.sha256(make_fixture(k)).hexdigest()}
             for k in args.fixtures
         },
     )
 
 
-def comparison(meta, rows, baseline):
+def comparison(meta, rows, baseline, fields, cases):
     old_meta = json.loads((baseline / "environment.json").read_text())
+    old_markers = old_meta.get("marker_sha256")
+    if old_markers and meta.get("marker_sha256") != old_markers:
+        return [
+            "",
+            "文首或文末标记图片有变，已跳过基线比较。 / Preview marker images differ between runs.",
+        ]
     old_rows = [json.loads(line) for line in (baseline / "samples.jsonl").read_text().splitlines()]
     lines = [
         "",
@@ -407,11 +340,13 @@ def comparison(meta, rows, baseline):
             "仅对输入 SHA-256 一致且双方都取得数据的指标计算差值。"
         ),
         "",
-        f"Baseline dated {old_meta['utc'][:10]}. Each cell shows the current median minus the baseline median "
-        "in the units shown. Both runs must have data and matching input hashes.",
+        (
+            f"Baseline dated {old_meta['utc'][:10]}. Each cell shows the current median minus the baseline median "
+            "in the units shown. Both runs must have data and matching input hashes."
+        ),
         "",
-        "| 编辑器 / Editor | 文档 / Document | " + " | ".join(FIELDS.values()) + " |",
-        "|---|---|" + "---:|" * len(FIELDS),
+        "| 编辑器 / Editor | 文档 / Document | " + " | ".join(fields.values()) + " |",
+        "|---|---|" + "---:|" * len(fields),
     ]
     for case, info in meta["fixtures"].items():
         if old_meta["fixtures"].get(case, {}).get("sha256") != info["sha256"]:
@@ -420,7 +355,7 @@ def comparison(meta, rows, baseline):
             if app not in old_meta["editors"]:
                 continue
             cells = []
-            for key in FIELDS:
+            for key in fields:
                 groups = [
                     [
                         r[key]
@@ -434,15 +369,21 @@ def comparison(meta, rows, baseline):
                     cells.append(f"{now - old:+.1f}")
                 else:
                     cells.append("—")
-            lines.append(f"| {NAMES[app]} | {CASES[case]} | " + " | ".join(cells) + " |")
+            lines.append(f"| {NAMES[app]} | {cases[case]} | " + " | ".join(cells) + " |")
     return lines
 
 
 def report(out, meta, rows, baseline=None):
-    guide = os.path.relpath(ROOT / "benchmarks/editor-benchmark.md", out)
-    english_guide = os.path.relpath(ROOT / "benchmarks/editor-benchmark.en.md", out)
+    preview = meta.get("mode") == "preview"
+    fields = render.FIELDS if preview else FIELDS
+    cases = render.CASES if preview else CASES
+    guide_name = "markdown-preview.md" if preview else "editor-benchmark.md"
+    guide = os.path.relpath(ROOT / "benchmarks" / guide_name, out)
+    english_guide = os.path.relpath(ROOT / "benchmarks" / guide_name.replace(".md", ".en.md"), out)
     lines = [
-        "# Markdown 桌面编辑器性能实测 / Desktop Markdown editor benchmark",
+        "# Markdown 预览性能实测 / Rendered preview benchmark"
+        if preview
+        else "# 编辑器默认视图性能实测 / Default editor views",
         "",
         f"{meta['utc'][:10]} · {meta['os']} · Linux {meta['kernel']} · {meta['cpu']} · {meta['ram_gib']} GiB RAM。",
         "",
@@ -451,27 +392,61 @@ def report(out, meta, rows, baseline=None):
             f"每个组合计划运行 {meta['runs']} 次。表中为各指标有效样本的中位数。完整次数表示从启动到滚动全部通过的轮数，逐项缺测见表后记录。"
         ),
         "",
-        f"{sum(r['status'] == 'ok' for r in rows)} of {len(rows)} runs completed all steps. "
-        f"Each combination was scheduled for {meta['runs']} runs. Values are medians of available samples. "
-        "See missing measurements below the tables.",
+        (
+            f"{sum(r['status'] == 'ok' for r in rows)} of {len(rows)} runs completed all steps. "
+            f"Each combination was scheduled for {meta['runs']} runs. Values are medians of available samples. "
+            "See missing measurements below the tables."
+        ),
         "",
         f"编辑器版本见 [environment.json](environment.json)，每轮结果见 [samples.jsonl](samples.jsonl)。测量定义和复现步骤见[基准说明]({guide})。",
         "",
-        f"See [versions](environment.json), [raw samples](samples.jsonl), and the "
-        f"[measurement protocol]({english_guide}).",
+        (
+            f"See [versions](environment.json), [raw samples](samples.jsonl), and the "
+            f"[measurement protocol]({english_guide})."
+        ),
     ]
+    if preview:
+        lines += [
+            "",
+            (
+                f"仅当预览显示首尾对应的双色 PNG 时确认相应阶段。单阶段超时 {meta['timeout']:g} 秒。"
+                "首屏 PSS 在首屏出现 2 秒后采样，文末 PSS 在文末出现 1 秒后采样。"
+            ),
+        ]
+    else:
+        lines += ["", "此组记录应用默认视图中的文件编辑成本。Kate 和 VS Code 的数据来自源码视图。"]
+    if preview and "small" in meta["fixtures"]:
+        admitted = {
+            row["editor"] for row in rows if row["fixture"] == "small" and row["status"] == "ok"
+        }
+        lines += [
+            "",
+            (
+                f"小档首尾均已验证 / Editors with verified small-file endpoints: "
+                f"{len(admitted)}/{len(meta['editors'])}."
+            ),
+        ]
     for case, info in meta["fixtures"].items():
         lines += [
             "",
-            f"## {CASES[case]}（{info['bytes']:,} bytes / 字节）",
+            f"## {cases[case]}（{info['bytes']:,} bytes / 字节）",
             "",
-            "| 编辑器 / Editor | 完整次数 / Completed | " + " | ".join(FIELDS.values()) + " |",
-            "|---|---:|" + "---:|" * len(FIELDS),
+        ]
+        if preview:
+            trials = [r for r in rows if r["fixture"] == case]
+            completed = sum(r["status"] == "ok" for r in trials)
+            lines += [
+                f"已显示首尾的轮数 / Trials showing both endpoints: **{completed}/{len(trials)}**.",
+                "",
+            ]
+        lines += [
+            "| 编辑器 / Editor | 完整次数 / Completed | " + " | ".join(fields.values()) + " |",
+            "|---|---:|" + "---:|" * len(fields),
         ]
         for app in meta["editors"]:
             group = [r for r in rows if r["editor"] == app and r["fixture"] == case]
             values = []
-            for key in FIELDS:
+            for key in fields:
                 data = [r[key] for r in group if key in r]
                 fmt = "g" if key == "processes" else ".1f"
                 value = format(statistics.median(data), fmt) if data else "—"
@@ -485,7 +460,11 @@ def report(out, meta, rows, baseline=None):
             )
     issues = sorted(
         {
-            (r["editor"], r["fixture"], r.get("error", "先于保存快捷键自动落盘 / Autosaved before Ctrl+S"))
+            (
+                r["editor"],
+                r["fixture"],
+                r.get("error", "先于保存快捷键自动落盘 / Autosaved before Ctrl+S"),
+            )
             for r in rows
             if r["status"] != "ok" or r.get("autosaved")
         }
@@ -494,35 +473,57 @@ def report(out, meta, rows, baseline=None):
         lines += ["", "## 缺测记录 / Missing measurements", ""]
         lines += [f"- {app} / {case} — {err}" for app, case, err in issues]
     if baseline:
-        lines += comparison(meta, rows, baseline)
+        lines += comparison(meta, rows, baseline, fields, cases)
     (out / "report.md").write_text("\n".join(lines) + "\n")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--mode",
+        choices=("preview", "editor"),
+        help="defaults to preview, or to the mode of an explicit baseline",
+    )
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--timeout", type=float, default=60)
+    parser.add_argument("--timeout", type=float)
     parser.add_argument("--editors", nargs="+", choices=APPS, default=list(APPS))
-    parser.add_argument("--fixtures", nargs="+", choices=FIXTURES, default=list(FIXTURES))
+    parser.add_argument("--fixtures", nargs="+")
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--config", type=Path, help="JSON command, env and version overrides by editor")
-    parser.add_argument("--baseline", type=Path, help="compare medians with an earlier output directory")
+    parser.add_argument(
+        "--baseline", type=Path, help="compare medians with an earlier output directory"
+    )
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    baseline_mode = None
+    if args.baseline:
+        if not all((args.baseline / name).is_file() for name in ("samples.jsonl", "environment.json")):
+            parser.error("--baseline must contain samples.jsonl and environment.json")
+        baseline_mode = json.loads((args.baseline / "environment.json").read_text()).get(
+            "mode", "editor"
+        )
+    legacy_selection = args.fixtures and all(case in FIXTURES for case in args.fixtures)
+    args.mode = args.mode or baseline_mode or ("editor" if legacy_selection else "preview")
+    if baseline_mode and args.mode != baseline_mode:
+        parser.error("baseline and current run must use the same --mode")
+    preview = args.mode == "preview"
+    available = render.SIZES if preview else FIXTURES
+    args.fixtures = args.fixtures or list(available)
+    if any(case not in available for case in args.fixtures):
+        parser.error("available fixtures: " + ", ".join(available))
+    if args.timeout is None:
+        args.timeout = 30 if preview else 60
     if args.runs < 1 or not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("runs and timeout must be positive")
     if len(set(args.editors)) != len(args.editors) or len(set(args.fixtures)) != len(args.fixtures):
         parser.error("each editor and fixture may be selected once")
-    if args.baseline and not all(
-        (args.baseline / name).is_file() for name in ("samples.jsonl", "environment.json")
-    ):
-        parser.error("--baseline must contain samples.jsonl and environment.json")
     if not args.worker:
         if "fastmark" in args.editors and not (
             args.config and "fastmark" in json.loads(args.config.read_text())
         ):
             subprocess.run(["cargo", "build", "--release", "--locked"], cwd=ROOT, check=True)
-        with tempfile.TemporaryDirectory() as temp:
+        # A desktop portal may briefly retain its FUSE mount after D-Bus exits.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             env = isolated_env(Path(temp))
             return subprocess.call(
                 [
@@ -555,29 +556,42 @@ def main():
         configs["fastmark"]["binary_bytes"] = Path(fastmark).stat().st_size
         configs["fastmark"]["binary_sha256"] = hashlib.sha256(Path(fastmark).read_bytes()).hexdigest()
     meta = metadata(configs, args)
+    if preview:
+        fixture_dir = out / "fixtures"
+        render.export_fixtures(fixture_dir, args.fixtures)
+        meta["marker_sha256"] = {
+            name: hashlib.sha256((fixture_dir / name).read_bytes()).hexdigest()
+            for name in ("top.png", "bottom.png")
+        }
+        meta.pop("idle_delay_s")
+        meta.pop("cpu_interval_s")
+        meta.update(window_manager="i3, borderless", first_page_settle_s=2, last_page_settle_s=1)
     write_json(out / "environment.json", meta)
     rows = []
     screen = Screen()
-    for run in range(args.runs):
-        for case in args.fixtures:
-            apps = args.editors[run % len(configs) :] + args.editors[: run % len(configs)]
-            for app in apps:
-                row = {"editor": app, "fixture": case, "run": run + 1, "status": "ok"}
-                config = configs[app]
-                if not shutil.which(config["command"][0]):
-                    row.update(status="unavailable", error="未找到可执行文件 / Executable not found")
-                else:
-                    folder = out / f"{run + 1}-{case}-{app}"
-                    folder.mkdir()
-                    try:
-                        sample(screen, app, config, case, folder, args.timeout, row)
-                    except (OSError, RuntimeError, psutil.Error) as err:
-                        row.update(status="failed", error=str(err))
-                row = {k: round(v, 2) if isinstance(v, float) else v for k, v in row.items()}
-                rows.append(row)
-                with (out / "samples.jsonl").open("a") as f:
-                    print(json.dumps(row, ensure_ascii=False), file=f)
-                print(json.dumps(row, ensure_ascii=False), flush=True)
+    with render.tiled_display(ROOT, screen) if preview else nullcontext():
+        for run in range(args.runs):
+            for case in args.fixtures:
+                apps = args.editors[run % len(configs) :] + args.editors[: run % len(configs)]
+                for app in apps:
+                    row = {"editor": app, "fixture": case, "run": run + 1, "status": "ok"}
+                    config = configs[app]
+                    if not shutil.which(config["command"][0]):
+                        row.update(
+                            status="unavailable", error="未找到可执行文件 / Executable not found"
+                        )
+                    else:
+                        folder = out / f"{run + 1}-{case}-{app}"
+                        folder.mkdir()
+                        try:
+                            sample(screen, app, config, case, folder, args.timeout, row, preview)
+                        except (OSError, RuntimeError, psutil.Error) as err:
+                            row.update(status="failed", error=str(err))
+                    row = {k: round(v, 2) if isinstance(v, float) else v for k, v in row.items()}
+                    rows.append(row)
+                    with (out / "samples.jsonl").open("a") as f:
+                        print(json.dumps(row, ensure_ascii=False), file=f)
+                    print(json.dumps(row, ensure_ascii=False), flush=True)
     report(out, meta, rows, args.baseline)
     print(out / "report.md")
     return int(any(r["status"] != "ok" for r in rows))
