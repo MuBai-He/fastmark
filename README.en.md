@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · English
 
-Fastmark is a Markdown editor for the Linux desktop. Edit source and check the rendered document side by side in one KDE window, with offline math preview. The main branch uses Rust to parse Markdown, Qt 6 to render text, and JKQTMathText to typeset formulas.
+Fastmark is a Markdown editor for Linux and macOS. Edit source and check the rendered document side by side in one window, with offline math preview. The main branch uses Rust to parse Markdown, Qt 6 to render text, and JKQTMathText to typeset formulas.
 
 ## Editing and preview
 
@@ -21,6 +21,25 @@ yay -S fastmark
 
 Launch **Fastmark** from the application menu, or select it under **Open With** in Dolphin.
 
+## Install from source on macOS
+
+Install the Xcode Command Line Tools and Homebrew, then run these commands from the repository root.
+
+```sh
+brew install cmake ninja rust qtbase qtsvg extra-cmake-modules gettext xz
+make
+make install
+open -a /Applications/Fastmark.app
+```
+
+If you already have stable Rust 1.89 or later, you can omit `rust` from the Homebrew command. The first `make` downloads and builds the required KDE Frameworks 6 libraries and JKQTMathText, then creates `dist/macos/Fastmark.app`, which you can launch from Finder. By default, `make install` installs the app in `/Applications`. To install it for your account only, run `make install APP_DIR="$HOME/Applications"`. After upgrading Qt with Homebrew, run `make clean` to clear the previous build before reinstalling.
+
+Run `make test` for the unit tests. To run the editor regression test on macOS using Qt’s offscreen backend, use the following command.
+
+```sh
+QT_QPA_PLATFORM=offscreen make test TEST_ARGS='edit_scroll_and_preview -- --ignored --nocapture'
+```
+
 ## Usage
 
 Fastmark uses your system’s preferred interface languages to select English or Simplified Chinese. It falls back to English. To override the language for one invocation, run `LANGUAGE=en fastmark` or `LANGUAGE=zh_CN fastmark`. The same setting applies to `--help`.
@@ -35,7 +54,7 @@ Run `fastmark` to start a blank document or `fastmark file.md` to open a file. Y
 
 Synchronized scrolling is on by default. Toggle it in the **View** menu.
 
-## Build and test from source
+## Build and test from source on Linux
 
 You need stable Rust 1.89 or later, Cargo, CMake 3.20 or later, a C++20 compiler, and development files for Qt 6.5 or later (Widgets, Concurrent, LinguistTools), KDE Frameworks 6 (XmlGui, SyntaxHighlighting), and JKQTMathText 6. On Arch, `qt6-tools` provides the translation tools and `qt6-translations` supplies translations for standard Qt widgets. From the repository root, run the following commands. Cargo invokes CMake to build the native interface.
 
