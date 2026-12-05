@@ -348,6 +348,8 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
         });
         window.openPath(dir.filePath("missing.md"));
         require(localizedError, "localized file error");
+        require(window.source->isVisible() && window.findChild<QAction *>("mode1")->isChecked(),
+                "failed open changed blank document mode");
         const auto path = dir.filePath("notes.md");
         QByteArray text = "# Field notes\n\n$x^2$\n\n- [x] item\n\n|a|b|\n|-|-|\n|1|2|\n\n![icon](sample.svg)\n\n";
         for (int i = 0; i < 1000; ++i)
@@ -359,6 +361,9 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
         require(!window.source->document()->isModified(), "empty window started with unsaved changes");
         window.openPath(path);
         auto *view = window.preview;
+        require(!window.source->isVisible() && view->isVisible() && window.findChild<QAction *>("mode2")->isChecked(),
+                "opened file did not start in preview");
+        window.findChild<QAction *>("mode1")->trigger();
         until([&] { return PreviewProbe::current(view) && PreviewProbe::block(view, 4); });
         require(PreviewProbe::count(view) == 1005, "missing top-level blocks");
         auto hasImage = [](QTextDocument *doc, const QString &alt) {
@@ -491,6 +496,9 @@ extern "C" int fastmark_kde_test(bool software, const char *longExample) {
             return PreviewProbe::current(view) && PreviewProbe::count(view) > 10000 &&
                    PreviewProbe::block(view, 0);
         });
+        require(!window.source->isVisible() && window.findChild<QAction *>("mode2")->isChecked(),
+                "dropped file did not open in preview");
+        window.setMode(1);
         const int middle = window.source->document()->find("LM-MIDDLE").blockNumber();
         PreviewProbe::jump(view, PreviewProbe::atLine(view, middle), 0);
         tick(100);

@@ -23,16 +23,18 @@ ghostwriter 在窗口出现后还用了约 20 秒才显示首屏。Typora 在同
 首次运行先按下方“首次准备”安装依赖并解包编辑器，再在仓库根目录执行。常规复测会重新构建当前工作树的 Fastmark，每款编辑器、每种文档独立启动三次，并生成与仓库基线的中位数差值。
 
 ```sh
-python scripts/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/render-linux
+python scripts/benchmarks/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/render-linux
 ```
+
+当前版本的 Fastmark 默认打开整页预览，表中的历史基线使用双栏。复测时两者的预览宽度不同。
 
 优化 Fastmark 后，用以下命令只复测它的四个档位。
 
 ```sh
-python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/render-linux
+python scripts/benchmarks/bench-editors.py --editors fastmark --baseline docs/benchmarks/render-linux
 ```
 
-首次验证本机全部编辑器的预览配置，用 `--fixtures small --runs 1`。正式对比可用 `--runs 5` 增加重复次数。输出位于新的 `dist/editor-bench-*/` 目录，包含报告、每轮样本、环境、四份可直接打开的 Markdown 及本地 PNG、各程序日志、小档首轮的首尾截图，以及失败时的截图。`--baseline` 也可指向前一次输出目录；仅同协议、同输入哈希的交集计算差值。
+首次验证本机全部编辑器的预览配置，用 `--fixtures small --runs 1`。正式对比可用 `--runs 5` 增加重复次数。输出位于新的 `dist/benchmarks/editor-bench-*/` 目录，包含报告、每轮样本、环境、四份可直接打开的 Markdown 及本地 PNG、各程序日志、小档首轮的首尾截图，以及失败时的截图。`--baseline` 也可指向前一次输出目录；仅同协议、同输入哈希的交集计算差值。
 
 ### 首次准备
 
@@ -48,7 +50,7 @@ sudo pacman -S --needed ghostwriter apostrophe kate marker retext i3-wm electron
 ```
 
 ```sh
-scripts/prepare-editor-bench.sh
+scripts/benchmarks/prepare-editor-bench.sh
 ```
 
 本次 Fastmark 基线使用提交 `bc0950a` 的 release 构建。日常复测命令会构建当前工作树，二进制 SHA-256 随结果记录。VS Code 调整了末行留白，Obsidian 改用预览滚动条，ReText 的前序窗口曾延迟退出。这三款的四档三轮均已重新测量。各批次的时间和编辑器清单见[环境记录](render-linux/environment.json)。

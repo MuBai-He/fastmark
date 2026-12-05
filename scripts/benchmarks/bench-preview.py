@@ -2,31 +2,31 @@
 """Compare release binaries on an isolated 1280x800 Xvfb display (Pillow, psutil, libXtst)."""
 import argparse
 import json
-import os
 from pathlib import Path
 import statistics
 import subprocess
 import tempfile
 import time
 
-from PIL import Image, ImageGrab
+from PIL import Image
 import psutil
 
+from bench_desktop import display_image, keys
 from bench_x11 import Screen as InputScreen
 
 
 class Screen(InputScreen):
     def preview(self):
         # Default 1100x730 window at the origin, no window manager or scaling.
-        return ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).crop((580, 85, 1040, 625)).convert("RGB")
+        return display_image().crop((580, 85, 1040, 625)).convert("RGB")
 
 
-def wait_frame(screen, proc, predicate, label):
+def wait_frame(capture, proc, predicate, label):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             raise RuntimeError(f"application exited during {label}, status {proc.returncode}")
-        frame = screen.preview()
+        frame = capture()
         if predicate(frame):
             return time.perf_counter()
         time.sleep(0.002)
@@ -50,10 +50,16 @@ def sample(screen, binary, fixture, log):
         proc = subprocess.Popen([binary, str(fixture)], stdout=errors, stderr=errors)
     try:
         marker = bytes((239, 13, 173)) * 6
-        observed = wait_frame(screen, proc, lambda im: marker in im.tobytes(), "first image")
+        def has_marker(image):
+            return marker in image.convert("RGB").tobytes()
+
+        observed = wait_frame(display_image, proc, has_marker, "first image")
         time.sleep(1.2)
         pss, processes = tree_memory(proc.pid)
         # Edit the heading in view. Observe pixels in the preview only.
+        screen.focus_window_at(150, 120)
+        keys(screen, "Control_L", "2")
+        wait_frame(screen.preview, proc, has_marker, "split preview")
         screen.click(150, 120)
         screen.press("Control_L", 1)
         screen.press("Home", 1)
@@ -66,14 +72,14 @@ def sample(screen, binary, fixture, log):
         started = time.perf_counter()
         screen.press("w", 1)
         screen.press("w", 0)
-        edit = wait_frame(screen, proc, lambda im: im.tobytes() != before, "visible edit") - started
+        edit = wait_frame(screen.preview, proc, lambda im: im.tobytes() != before, "visible edit") - started
         time.sleep(0.25)
         scroll = []
         for _ in range(8):
             before = screen.preview().tobytes()
             started = time.perf_counter()
             screen.click(890, 420, 5)
-            scroll.append(1000*(wait_frame(screen, proc, lambda im: im.tobytes() != before, "wheel") - started))
+            scroll.append(1000*(wait_frame(screen.preview, proc, lambda im: im.tobytes() != before, "wheel") - started))
             time.sleep(0.2)
         return dict(start_ms=round(1000*(observed-start),1), edit_ms=round(1000*edit,1),
                     wheel_ms=round(statistics.median(scroll),1), pss_mib=round(pss,1), processes=processes)
@@ -103,7 +109,7 @@ def main():
     except FileExistsError:
         parser.error("choose a new output directory for this comparison")
     screen = Screen()
-    source = Path(__file__).resolve().parents[1] / "docs/examples/长文综合测试.md"
+    source = Path(__file__).resolve().parents[2] / "docs/examples/长文综合测试.md"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         Image.new("RGB", (36, 18), (239, 13, 173)).save(root / "probe.png")

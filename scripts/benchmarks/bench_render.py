@@ -138,7 +138,7 @@ def tiled_display(root, screen):
     else:
         binary = shutil.which("i3")
     if not binary:
-        raise SystemExit("Install i3 or run scripts/prepare-editor-bench.sh.")
+        raise SystemExit("Install i3 or run scripts/benchmarks/prepare-editor-bench.sh.")
     with tempfile.TemporaryDirectory() as temp:
         cfg = Path(temp) / "config"
         cfg.write_text(

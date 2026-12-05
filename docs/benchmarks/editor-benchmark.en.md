@@ -24,16 +24,18 @@ Kate showed the long document in 204.5 ms at 61.8 MiB PSS, the lowest launch tim
 From the repository root, this command builds the current Fastmark release binary, runs all three documents, and reports median differences from the recorded baseline.
 
 ```sh
-python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/editors-linux
+python scripts/benchmarks/bench-editors.py --editors fastmark --baseline docs/benchmarks/editors-linux
 ```
+
+Current Fastmark versions open in full-page preview for the launch and idle measurements. The harness then switches to split view for editing. The published baseline started in split view.
 
 On a machine with all editors installed, the following command reproduces all 99 runs. The recorded run took about 20 minutes including timeouts. Use `--runs 5` for more samples, or narrow the selection with `--fixtures short` or `--editors fastmark ghostwriter`.
 
 ```sh
-python scripts/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/editors-linux
+python scripts/benchmarks/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/editors-linux
 ```
 
-Each run creates a timestamped directory under `dist/editor-bench-*/` containing a Markdown report, per-run JSONL, environment JSON, application logs, and screenshots of failures. You can point `--baseline` at an earlier run. The script compares measurements only when input SHA-256 hashes match. After a timeout, missing program, or unexpected process exit, it continues with the remaining combinations, writes the report, and returns a nonzero exit status.
+Each run creates a timestamped directory under `dist/benchmarks/editor-bench-*/` containing a Markdown report, per-run JSONL, environment JSON, application logs, and screenshots of failures. You can point `--baseline` at an earlier run. The script compares measurements only when input SHA-256 hashes match. After a timeout, missing program, or unexpected process exit, it continues with the remaining combinations, writes the report, and returns a nonzero exit status.
 
 ### Prepare another machine
 
@@ -41,7 +43,7 @@ Each run creates a timestamped directory under `dist/editor-bench-*/` containing
 - **Reuse the recorded Arch x86-64 versions.** Install the tools above, the desktop runtime libraries, ghostwriter, Apostrophe, Pandoc, Electron 44, and Python 3.14. The preparation script below uses curl, bsdtar, sha256sum, and glib-compile-schemas to download eight editors and selected dependencies, verify them, and extract them into `dist/editor-tools/`. The system supplies shared dependencies such as Qt, GTK, WebKit, and fonts. Verified cached packages can be reused offline. [Archive checksums](editors-linux/archives.sha256)
 
 ```sh
-scripts/prepare-editor-bench.sh
+scripts/benchmarks/prepare-editor-bench.sh
 ```
 
 ## Measurement protocol

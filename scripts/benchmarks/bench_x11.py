@@ -25,6 +25,11 @@ class Screen:
         self.motion = binding(t, "XTestFakeMotionEvent", num, ptr, num, num, num, delay)
         self.flush = binding(x, "XFlush", num, ptr)
         self.root = binding(x, "XDefaultRootWindow", delay, ptr)(self.display)
+        self.query_pointer = binding(
+            x, "XQueryPointer", num, ptr, delay, C.POINTER(delay), C.POINTER(delay),
+            *([C.POINTER(num)] * 4), C.POINTER(C.c_uint),
+        )
+        self.set_input_focus = binding(x, "XSetInputFocus", num, ptr, delay, num, delay)
         self.atom = binding(x, "XInternAtom", delay, ptr, C.c_char_p, num)
         self.property = binding(
             x,
@@ -82,6 +87,18 @@ class Screen:
 
     def move(self, x, y):
         self.motion(self.display, -1, x, y, 0)
+        self.flush(self.display)
+
+    def focus_window_at(self, x, y):
+        # With no window manager, explicitly activate the window for Qt shortcuts.
+        self.move(x, y)
+        root, child = C.c_ulong(), C.c_ulong()
+        coords = [C.c_int() for _ in range(4)]
+        self.query_pointer(self.display, self.root, C.byref(root), C.byref(child),
+                           *(C.byref(pos) for pos in coords), C.byref(C.c_uint()))
+        if not child.value:
+            raise RuntimeError("no window at focus point")
+        self.set_input_focus(self.display, child, 1, 0)
         self.flush(self.display)
 
     def drag_down(self, x, height):

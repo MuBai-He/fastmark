@@ -53,8 +53,8 @@ Run `scripts/package-arch.sh` in each checkout and extract `usr/bin/fastmark` fr
 ```sh
 QT_QPA_PLATFORM=xcb QT_SCALE_FACTOR=1 LIBGL_ALWAYS_SOFTWARE=1 \
   dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
-  /usr/bin/python scripts/bench-preview.py /path/to/web/fastmark /path/to/native/fastmark \
-  --runs 5 --output dist/preview-comparison
+  /usr/bin/python scripts/benchmarks/bench-preview.py /path/to/web/fastmark /path/to/native/fastmark \
+  --runs 5 --output dist/benchmarks/preview-comparison
 ```
 
 The SHA-256 checksum of the baseline package was `2d7822f4ce3363d0c0815bad2eab67ac07a277de36044042c6feb1bb5832b150`. The experimental package checksum was `134c911c89f423688bd5df719b62a3cf25e5d0805b011f3ab45963721bc85173`.

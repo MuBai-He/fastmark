@@ -33,7 +33,7 @@ from bench_desktop import (
 )
 from bench_x11 import Screen
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 APPS = {
     "fastmark": [str(ROOT / "target/release/fastmark"), "{file}"],
     "ghostwriter": ["ghostwriter", "{file}"],
@@ -181,7 +181,7 @@ def sample(screen, app, config, case, output, timeout, row, preview):
             try:
                 if preview:
                     return render.observe(screen, proc, start, app, output, timeout, row)
-                wait(lambda: find_marker(display_image()), proc, timeout, "document marker")
+                opening_marker = wait(lambda: find_marker(display_image()), proc, timeout, "document marker")
                 row["open_ms"] = (time.perf_counter() - start) * 1000
                 row["open_cpu_ms"] = 1000 * sum(snapshot(proc.pid)[0].values())
                 time.sleep(1.2)
@@ -198,10 +198,16 @@ def sample(screen, app, config, case, output, timeout, row, preview):
                     processes=len(cpu1),
                 )
 
-                # Fastmark starts in split view. Target the editable pane for input.
+                if app == "fastmark":
+                    screen.focus_window_at(*opening_marker[:2])
+                    keys(screen, "Control_L", "2")
+
+                # Target the editable pane for input.
                 def editor_marker():
                     frame = display_image()
                     if app == "fastmark":
+                        if not find_marker(frame.crop((535, 0, frame.width, frame.height))):
+                            return None
                         frame = frame.crop((0, 0, 535, frame.height))
                     return find_marker(frame)
 
@@ -540,7 +546,7 @@ def main():
                 ],
                 env=env,
             )
-    out = args.output or ROOT / "dist" / (
+    out = args.output or ROOT / "dist/benchmarks" / (
         "editor-bench-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     )
     out.mkdir(parents=True, exist_ok=False)

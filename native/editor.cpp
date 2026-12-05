@@ -95,6 +95,8 @@ Editor::Editor() {
         if (allowReplace()) {
             doc.reset(fastmark_document_new());
             install({}, {});
+            if (currentMode == 2)
+                setMode(1);
         }
     });
     toolbar->addAction(add(fileMenu, tr("Open…"), "document-open", QKeySequence::Open, [this] {
@@ -115,7 +117,7 @@ Editor::Editor() {
     connect(source, &QPlainTextEdit::redoAvailable, redo, &QAction::setEnabled);
 
     toolbar->addSeparator();
-    auto group = new QActionGroup(this);
+    modeActions = new QActionGroup(this);
     const QStringList names{tr("Editor"), tr("Split View"), tr("Preview")};
     const QStringList icons{"document-edit", "view-split-left-right", "document-preview"};
     for (int i = 0; i < names.size(); ++i) {
@@ -123,8 +125,8 @@ Editor::Editor() {
                           [this, i] { setMode(i); });
         action->setObjectName(QString("mode%1").arg(i));
         action->setCheckable(true);
-        group->addAction(action);
-        action->setChecked(i == 1);
+        modeActions->addAction(action);
+        action->setChecked(i == currentMode);
         toolbar->addAction(action);
     }
     viewMenu->addSeparator();
@@ -208,6 +210,7 @@ void Editor::setMode(int mode) {
         return;
     const bool fromPreview = currentMode == 2;
     currentMode = mode;
+    modeActions->actions().at(mode)->setChecked(true);
     preview->setScrollSync(false);
     preview->setActive(mode != 0);
     source->setVisible(mode != 2);
@@ -246,6 +249,7 @@ void Editor::openPath(const QString &name) {
         return;
     }
     install(QFileInfo(name).absoluteFilePath(), result["text"].toString());
+    setMode(2);
 }
 bool Editor::save(bool choose) {
     QString name = path;

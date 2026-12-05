@@ -24,16 +24,18 @@
 从仓库根目录运行。只复测 Fastmark 会自动构建当前工作树的 release 二进制、运行三种文档，并在新报告中列出相对本次基线的中位数差值。
 
 ```sh
-python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/editors-linux
+python scripts/benchmarks/bench-editors.py --editors fastmark --baseline docs/benchmarks/editors-linux
 ```
+
+当前版本的 Fastmark 先在整页预览中测量打开时间和空闲内存，随后切换到双栏执行编辑操作。表中的历史基线在双栏中启动。
 
 本次机器已备好全量测试所需的程序，以下命令复跑全部 99 次。本次完整运行约 20 分钟，其中包含长文超时的等待。可用 `--runs 5` 增加样本数，用 `--fixtures short` 或 `--editors fastmark ghostwriter` 缩小复测范围。
 
 ```sh
-python scripts/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/editors-linux
+python scripts/benchmarks/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/editors-linux
 ```
 
-每次运行创建一个新的 `dist/editor-bench-日期时间/` 目录，包含 Markdown 报告、逐轮 JSONL、环境 JSON、应用日志和失败现场截图。`--baseline` 也可指向上一次运行的目录。脚本对输入 SHA-256 一致的组合计算差值。任一轮超时、程序缺失或进程异常退出，都会继续测量其余组合、生成报告，并以非零状态结束。
+每次运行创建一个新的 `dist/benchmarks/editor-bench-日期时间/` 目录，包含 Markdown 报告、逐轮 JSONL、环境 JSON、应用日志和失败现场截图。`--baseline` 也可指向上一次运行的目录。脚本对输入 SHA-256 一致的组合计算差值。任一轮超时、程序缺失或进程异常退出，都会继续测量其余组合、生成报告，并以非零状态结束。
 
 ### 在其他机器上准备
 
@@ -41,7 +43,7 @@ python scripts/bench-editors.py --config docs/benchmarks/editors-linux/launch.js
 - **复用本次 Arch x86-64 软件版本**。在具备上述工具、对应桌面运行库、ghostwriter、Apostrophe、Pandoc、Electron 44 和 Python 3.14 的环境中，运行下面的准备脚本一次。它需要 curl、bsdtar、sha256sum 和 glib-compile-schemas，会下载 8 款编辑器及部分依赖，在 `dist/editor-tools/` 校验并解包。系统提供 Qt、GTK、WebKit、字体等共享依赖。已缓存且校验匹配的包可以离线重用。[归档 SHA-256](editors-linux/archives.sha256)
 
 ```sh
-scripts/prepare-editor-bench.sh
+scripts/benchmarks/prepare-editor-bench.sh
 ```
 
 ## 测量方法
