@@ -74,7 +74,26 @@ Rust 的文件读写与 Markdown 解析位于 [src/](../src/)，Qt/KDE 编辑器
 
 ## 编辑器性能基准
 
-[11 款编辑器的 Markdown 预览实测](benchmarks/markdown-preview.md)比较四种文件大小下的启动、首屏预览、跳至文末和内存占用。优化后用以下命令重新构建 Fastmark，查看各档相对基线的变化。历史的按键与保存数据见[默认视图基准](benchmarks/editor-benchmark.md)。
+**按启动到首屏可见的时间，Fastmark 是本次 Linux 横评中最快的 Markdown 编辑器与查看器。** 在下列 10 款应用中，Fastmark 在四档文档上都最先显示排版后的预览。计时从启动进程开始，到预览区出现文首图片为止。
+
+| 启动至首屏预览（ms） | 4 KiB | 64 KiB | 512 KiB | 2 MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Fastmark | **156.5** | **174.5** | **292.6** | **737.2** |
+| Marker | 475.7 | 606.5 | 5,459.3 | — |
+| Obsidian | 689.6 | 769.7 | 920.7 | 1,323.5 |
+| Typora | 800.4 | 802.7 | 1,776.2 | — |
+| ReText | 810.8 | 978.0 | 2,255.3 | 7,186.0 |
+| MarkText | 816.1 | 1,791.4 | 9,455.3 | — |
+| ghostwriter | 1,236.6 | 1,079.7 | 4,284.2 | 20,656.7 |
+| Apostrophe | 1,719.7 | 1,894.8 | 4,656.2 (1/3) | — |
+| VS Code | 1,812.0 | 2,028.4 | 2,564.2 | 4,792.1 |
+| Zettlr | 1,866.7 | 1,748.7 | 2,956.8 | 4,927.7 (2/3) |
+
+测试于 2026-12-04 在 Arch Linux、Ryzen 9 9950X 上进行，每款应用每档运行三次。表中为有效样本的中位数，少于三次时在括号中标出次数。「—」表示在每阶段 30 秒的等待时间内未观测到首屏。[完整预览横评](benchmarks/render-linux/report.md) · [逐轮原始数据](benchmarks/render-linux/samples.jsonl) · [测试方法与复现步骤](benchmarks/markdown-preview.md)
+
+在另一次默认编辑视图测试中，Fastmark 打开三种文档到首段可见的时间也都最短。短文为 **123.8 ms**，含 1,000 个公式的文档为 **121.3 ms**，6.6 万行长文为 **501.2 ms**。长文上排第二的 Obsidian 用时 **767.2 ms**。完整报告还列出了按键、滚动和保存延迟。[完整编辑横评](benchmarks/editors-linux/report.md) · [逐轮原始数据](benchmarks/editors-linux/samples.jsonl) · [编辑测试方法](benchmarks/editor-benchmark.md)
+
+在仓库根目录运行以下命令，可重新构建 Fastmark 并与预览基线比较。
 
 ```sh
 python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/render-linux

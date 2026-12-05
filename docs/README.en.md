@@ -74,7 +74,26 @@ The Rust file I/O and Markdown parser are in [src/](../src/). The Qt/KDE editor 
 
 ## Editor benchmarks
 
-The [Markdown preview benchmark](benchmarks/markdown-preview.en.md) measures startup, first preview, jump to end and memory across four file sizes and 11 editors. Run the command below to rebuild Fastmark and compare each size with the baseline. Historical keystroke and save measurements are in the [default-view benchmark](benchmarks/editor-benchmark.en.md).
+**Fastmark was the fastest Markdown editor and viewer in this Linux comparison by time to first visible content.** Among the 10 apps below, it displayed the rendered preview first at every file size. The benchmark timed each launch until the image at the start of the document appeared in the preview.
+
+| Launch to first preview (ms) | 4 KiB | 64 KiB | 512 KiB | 2 MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Fastmark | **156.5** | **174.5** | **292.6** | **737.2** |
+| Marker | 475.7 | 606.5 | 5,459.3 | — |
+| Obsidian | 689.6 | 769.7 | 920.7 | 1,323.5 |
+| Typora | 800.4 | 802.7 | 1,776.2 | — |
+| ReText | 810.8 | 978.0 | 2,255.3 | 7,186.0 |
+| MarkText | 816.1 | 1,791.4 | 9,455.3 | — |
+| ghostwriter | 1,236.6 | 1,079.7 | 4,284.2 | 20,656.7 |
+| Apostrophe | 1,719.7 | 1,894.8 | 4,656.2 (1/3) | — |
+| VS Code | 1,812.0 | 2,028.4 | 2,564.2 | 4,792.1 |
+| Zettlr | 1,866.7 | 1,748.7 | 2,956.8 | 4,927.7 (2/3) |
+
+Each app ran three times per file size on Arch Linux with a Ryzen 9 9950X on 2026-12-04. Values are medians of observed times. Parentheses give the sample count when fewer than three previews appeared. A dash means no preview was observed within the 30-second stage timeout. [Full preview results](benchmarks/render-linux/report.md) · [Raw runs](benchmarks/render-linux/samples.jsonl) · [Test method and reproduction steps](benchmarks/markdown-preview.en.md)
+
+Fastmark also opened all three workloads fastest in the separate default-view editing test. The first paragraph appeared in **123.8 ms** for the short document, **121.3 ms** for the 1,000-formula document, and **501.2 ms** for the 66,000-line document. Obsidian was second on the long document at **767.2 ms**. The report also covers keystroke, scroll, and save latency. [Full editing results](benchmarks/editors-linux/report.md) · [Raw runs](benchmarks/editors-linux/samples.jsonl) · [Editing test method](benchmarks/editor-benchmark.en.md)
+
+To rebuild Fastmark and compare its preview times with the recorded baseline, run the following command.
 
 ```sh
 python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/render-linux
