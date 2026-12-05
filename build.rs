@@ -1,4 +1,4 @@
-use std::{env, fs, path::Path, path::PathBuf, process::Command};
+use std::{collections::BTreeSet, env, fs, path::Path, path::PathBuf, process::Command};
 
 fn run(command: &mut Command) {
     assert!(
@@ -13,6 +13,7 @@ fn main() {
     for dir in ["assets", "native"] {
         println!("cargo:rerun-if-changed={dir}");
     }
+    println!("cargo:rerun-if-env-changed=CMAKE_PREFIX_PATH");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     run(Command::new("cmake")
         .arg("-S")
@@ -26,11 +27,36 @@ fn main() {
         .args(["--parallel", "3"]));
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=fastmark_kde");
-    // CMake resolves include paths, transitive targets and platform library paths.
-    for path in fs::read_to_string(out.join("qt-libraries.txt"))
-        .unwrap()
-        .lines()
-    {
+    let libraries = fs::read_to_string(out.join("qt-libraries.txt")).unwrap();
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        link_macos(&libraries);
+    } else {
+        link_linux(&libraries);
+    }
+}
+
+fn link_macos(libraries: &str) {
+    let mut library_dirs = BTreeSet::new();
+    for library in libraries.lines() {
+        // CMake exports both framework binaries and stand-alone dylibs.
+        let path = Path::new(library);
+        let dir = path
+            .ancestors()
+            .find(|ancestor| ancestor.extension().is_some_and(|ext| ext == "framework"))
+            .unwrap_or(path)
+            .parent()
+            .unwrap();
+        library_dirs.insert(dir);
+        println!("cargo:rustc-link-arg={library}");
+    }
+    for dir in library_dirs {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", dir.display());
+    }
+    println!("cargo:rustc-link-lib=dylib=c++");
+}
+
+fn link_linux(libraries: &str) {
+    for path in libraries.lines() {
         let lib = Path::new(path);
         println!(
             "cargo:rustc-link-search=native={}",

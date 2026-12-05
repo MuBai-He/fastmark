@@ -2,7 +2,7 @@
 
 简体中文 · [English](README.en.md)
 
-Fastmark 是面向 Linux 桌面的 Markdown 编辑器。你可以在同一个 KDE 窗口中编辑源码、对照排版，并离线预览数学公式。主分支使用 Rust 解析 Markdown，由 Qt 6 绘制正文、JKQTMathText 排版公式。
+Fastmark 是面向 Linux 和 macOS 桌面的 Markdown 编辑器。你可以在同一个窗口中编辑源码、对照排版，并离线预览数学公式。主分支使用 Rust 解析 Markdown，由 Qt 6 绘制正文、JKQTMathText 排版公式。
 
 ## 编辑与预览
 
@@ -21,6 +21,25 @@ yay -S fastmark
 
 安装后可从应用菜单启动 **Fastmark**，也可在 Dolphin 的“打开方式”中选择它。
 
+## 在 macOS 上从源码安装
+
+安装 Xcode 命令行工具和 Homebrew 后，在仓库根目录运行：
+
+```sh
+brew install cmake ninja rust qtbase qtsvg extra-cmake-modules gettext xz
+make
+make install
+open -a /Applications/Fastmark.app
+```
+
+已有 Rust stable（1.89 或更新版本）时，可以省略 Homebrew 命令中的 `rust`。首次 `make` 会下载并编译所需的 KDE Frameworks 6 和 JKQTMathText，在 `dist/macos/Fastmark.app` 生成可从 Finder 启动的应用。`make install` 默认安装到 `/Applications`，也可用 `make install APP_DIR="$HOME/Applications"` 安装给当前用户。更新 Homebrew 的 Qt 后，可用 `make clean` 清除旧构建再重新安装。
+
+运行 `make test` 执行单元测试。在 macOS 上可使用 Qt 的离屏后端运行编辑器回归测试：
+
+```sh
+QT_QPA_PLATFORM=offscreen make test TEST_ARGS='edit_scroll_and_preview -- --ignored --nocapture'
+```
+
 ## 使用
 
 Fastmark 按系统界面语言偏好使用简体中文或英语，其他语言默认使用英语。可用 `LANGUAGE=en fastmark` 或 `LANGUAGE=zh_CN fastmark` 临时切换，`--help` 也遵循同一设置。
@@ -35,7 +54,7 @@ Fastmark 按系统界面语言偏好使用简体中文或英语，其他语言�
 
 双栏同步滚动默认开启，可在“视图”菜单切换。
 
-## 从源码构建与测试
+## 在 Linux 上从源码构建与测试
 
 需要 Rust stable（1.89 或更新版本）、Cargo、CMake 3.20 或更新版本、C++20 编译器，以及 Qt 6.5 或更新版本（Widgets、Concurrent、LinguistTools，Arch 上由 `qt6-tools` 提供翻译工具，`qt6-translations` 提供标准控件译文）、KDE Frameworks 6（XmlGui、SyntaxHighlighting）和 JKQTMathText 6 的开发文件。在仓库根目录运行以下命令，Cargo 会调用 CMake 构建原生界面。
 
