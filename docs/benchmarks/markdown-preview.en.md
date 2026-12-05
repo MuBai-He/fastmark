@@ -26,10 +26,10 @@ On the reference Arch x86-64 environment, prepare the editor cache once and run 
 
 ```sh
 scripts/prepare-editor-bench.sh
-python scripts/bench-editors.py --config benchmarks/editors-linux/launch.json --baseline benchmarks/render-linux
+python scripts/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/render-linux
 ```
 
-For a Fastmark optimization, run `python scripts/bench-editors.py --editors fastmark --baseline benchmarks/render-linux`. This builds the current checkout in release mode and compares the four sizes with the saved baseline. Add `--fixtures small --runs 1` for a smoke test. On a system with the editors and i3 already installed, omit `--config` and select the available editors. Kate needs the MarkdownPart renderer.
+For a Fastmark optimization, run `python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/render-linux`. This builds the current checkout in release mode and compares the four sizes with the saved baseline. Add `--fixtures small --runs 1` for a smoke test. On a system with the editors and i3 already installed, omit `--config` and select the available editors. Kate needs the MarkdownPart renderer.
 
 The harness uses Python, NumPy, Pillow with XCB, psutil, Xvfb, xauth, libXtst, libX11 and D-Bus. The preparation script uses curl, bsdtar, sha256sum and glib-compile-schemas. The reference configuration also requires Fastmark's build dependencies, ghostwriter, Apostrophe, Pandoc, Electron 44 and the desktop runtime libraries used by the Arch packages. The cached ReText package targets Python 3.14. [Pinned archives](editors-linux/archives.sha256)
 

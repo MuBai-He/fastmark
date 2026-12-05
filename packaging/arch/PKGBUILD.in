@@ -47,12 +47,12 @@ package() {
     # Keep the other language and examples local. Link repository-only material upstream.
     local readme
     for readme in README.md README.en.md; do
-        sed -E -e "s@\]\((src/|native/)@]($url/tree/main/\1@g" \
-            -e "s@\]\((benchmarks/)@]($url/blob/main/\1@g" \
-            -e 's@\(LICENSE\)@(../../licenses/fastmark/LICENSE)@g' \
-            -e 's@\(assets/math/OFL\.txt\)@(../../licenses/fastmark/math-fonts/OFL.txt)@g' \
-            "$readme" > "$docdir/$readme"
+        sed -E -e "s@\]\(\.\./(src/|native/)@]($url/tree/main/\1@g" \
+            -e "s@\]\((benchmarks/)@]($url/blob/main/docs/\1@g" \
+            -e 's@\(\.\./LICENSE\)@(../../licenses/fastmark/LICENSE)@g' \
+            -e 's@\(\.\./assets/math/OFL\.txt\)@(../../licenses/fastmark/math-fonts/OFL.txt)@g' \
+            "docs/$readme" > "$docdir/$readme"
     done
     install -Dm644 -t "$docdir/examples" \
-        examples/example.md examples/示例.md examples/formula-layout.md examples/公式排版对照.md
+        docs/examples/example.md docs/examples/示例.md docs/examples/formula-layout.md docs/examples/公式排版对照.md
 }

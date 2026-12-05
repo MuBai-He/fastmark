@@ -103,7 +103,7 @@ def main():
     except FileExistsError:
         parser.error("choose a new output directory for this comparison")
     screen = Screen()
-    source = Path(__file__).resolve().parents[1] / "examples/长文综合测试.md"
+    source = Path(__file__).resolve().parents[1] / "docs/examples/长文综合测试.md"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         Image.new("RGB", (36, 18), (239, 13, 173)).save(root / "probe.png")

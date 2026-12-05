@@ -23,13 +23,13 @@ ghostwriter 在窗口出现后还用了约 20 秒才显示首屏。Typora 在同
 首次运行先按下方“首次准备”安装依赖并解包编辑器，再在仓库根目录执行。常规复测会重新构建当前工作树的 Fastmark，每款编辑器、每种文档独立启动三次，并生成与仓库基线的中位数差值。
 
 ```sh
-python scripts/bench-editors.py --config benchmarks/editors-linux/launch.json --baseline benchmarks/render-linux
+python scripts/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/render-linux
 ```
 
 优化 Fastmark 后，用以下命令只复测它的四个档位。
 
 ```sh
-python scripts/bench-editors.py --editors fastmark --baseline benchmarks/render-linux
+python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/render-linux
 ```
 
 首次验证本机全部编辑器的预览配置，用 `--fixtures small --runs 1`。正式对比可用 `--runs 5` 增加重复次数。输出位于新的 `dist/editor-bench-*/` 目录，包含报告、每轮样本、环境、四份可直接打开的 Markdown 及本地 PNG、各程序日志、小档首轮的首尾截图，以及失败时的截图。`--baseline` 也可指向前一次输出目录；仅同协议、同输入哈希的交集计算差值。

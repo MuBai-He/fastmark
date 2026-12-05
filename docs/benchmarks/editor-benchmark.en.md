@@ -24,13 +24,13 @@ Kate showed the long document in 204.5 ms at 61.8 MiB PSS, the lowest launch tim
 From the repository root, this command builds the current Fastmark release binary, runs all three documents, and reports median differences from the recorded baseline.
 
 ```sh
-python scripts/bench-editors.py --editors fastmark --baseline benchmarks/editors-linux
+python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/editors-linux
 ```
 
 On a machine with all editors installed, the following command reproduces all 99 runs. The recorded run took about 20 minutes including timeouts. Use `--runs 5` for more samples, or narrow the selection with `--fixtures short` or `--editors fastmark ghostwriter`.
 
 ```sh
-python scripts/bench-editors.py --config benchmarks/editors-linux/launch.json --baseline benchmarks/editors-linux
+python scripts/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/editors-linux
 ```
 
 Each run creates a timestamped directory under `dist/editor-bench-*/` containing a Markdown report, per-run JSONL, environment JSON, application logs, and screenshots of failures. You can point `--baseline` at an earlier run. The script compares measurements only when input SHA-256 hashes match. After a timeout, missing program, or unexpected process exit, it continues with the remaining combinations, writes the report, and returns a nonzero exit status.

@@ -78,9 +78,9 @@ CASES = {
 WIDTHS = [2, 4, 1, 3, 2, 5]
 MARK = " ".join("█" * n for n in WIDTHS)
 FIXTURES = {
-    "short": (ROOT / "examples/示例.md").read_text() * 4,
+    "short": (ROOT / "docs/examples/示例.md").read_text() * 4,
     "math": "".join(f"第 {i} 段，积分 $\\int_0^{{{i}}} x^2\\,dx$。\n\n" for i in range(1, 1001)),
-    "long": (ROOT / "examples/长文综合测试.md").read_text(),
+    "long": (ROOT / "docs/examples/长文综合测试.md").read_text(),
 }
 FIELDS = {
     "open_ms": "启动 ms / Open (ms)",
@@ -378,8 +378,8 @@ def report(out, meta, rows, baseline=None):
     fields = render.FIELDS if preview else FIELDS
     cases = render.CASES if preview else CASES
     guide_name = "markdown-preview.md" if preview else "editor-benchmark.md"
-    guide = os.path.relpath(ROOT / "benchmarks" / guide_name, out)
-    english_guide = os.path.relpath(ROOT / "benchmarks" / guide_name.replace(".md", ".en.md"), out)
+    guide = os.path.relpath(ROOT / "docs/benchmarks" / guide_name, out)
+    english_guide = os.path.relpath(ROOT / "docs/benchmarks" / guide_name.replace(".md", ".en.md"), out)
     lines = [
         "# Markdown 预览性能实测 / Rendered preview benchmark"
         if preview

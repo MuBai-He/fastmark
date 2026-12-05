@@ -24,13 +24,13 @@
 从仓库根目录运行。只复测 Fastmark 会自动构建当前工作树的 release 二进制、运行三种文档，并在新报告中列出相对本次基线的中位数差值。
 
 ```sh
-python scripts/bench-editors.py --editors fastmark --baseline benchmarks/editors-linux
+python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/editors-linux
 ```
 
 本次机器已备好全量测试所需的程序，以下命令复跑全部 99 次。本次完整运行约 20 分钟，其中包含长文超时的等待。可用 `--runs 5` 增加样本数，用 `--fixtures short` 或 `--editors fastmark ghostwriter` 缩小复测范围。
 
 ```sh
-python scripts/bench-editors.py --config benchmarks/editors-linux/launch.json --baseline benchmarks/editors-linux
+python scripts/bench-editors.py --config docs/benchmarks/editors-linux/launch.json --baseline docs/benchmarks/editors-linux
 ```
 
 每次运行创建一个新的 `dist/editor-bench-日期时间/` 目录，包含 Markdown 报告、逐轮 JSONL、环境 JSON、应用日志和失败现场截图。`--baseline` 也可指向上一次运行的目录。脚本对输入 SHA-256 一致的组合计算差值。任一轮超时、程序缺失或进程异常退出，都会继续测量其余组合、生成报告，并以非零状态结束。

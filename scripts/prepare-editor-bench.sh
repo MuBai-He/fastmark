@@ -2,7 +2,7 @@
 # Recreate the unpacked editors used by the Arch x86_64 baseline.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-manifest="$root/benchmarks/editors-linux/archives.sha256"
+manifest="$root/docs/benchmarks/editors-linux/archives.sha256"
 mkdir -p "$root/dist/editor-tools/root"
 cd "$root/dist/editor-tools"
 while read -r digest archive; do

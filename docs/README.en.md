@@ -44,7 +44,7 @@ QT_QPA_PLATFORM=offscreen make test TEST_ARGS='edit_scroll_and_preview -- --igno
 
 Fastmark uses your system’s preferred interface languages to select English or Simplified Chinese. It falls back to English. To override the language for one invocation, run `LANGUAGE=en fastmark` or `LANGUAGE=zh_CN fastmark`. The same setting applies to `--help`.
 
-Run `fastmark` to start a blank document or `fastmark file.md` to open a file. You can also drag a local file into the window. To try the sample from the repository root, run `fastmark examples/example.md`.
+Run `fastmark` to start a blank document or `fastmark file.md` to open a file. You can also drag a local file into the window. To try the sample from the repository root, run `fastmark docs/examples/example.md`.
 
 | Shortcut | Action |
 | --- | --- |
@@ -61,7 +61,7 @@ You need stable Rust 1.89 or later, Cargo, CMake 3.20 or later, a C++20 compiler
 ```sh
 cargo build --release --locked
 cargo test --release --locked
-./target/release/fastmark examples/example.md
+./target/release/fastmark docs/examples/example.md
 ```
 
 The graphical regression test requires a Linux display session. It opens a test window and checks formula layout, scrolling, view switching, and saving.
@@ -70,14 +70,14 @@ The graphical regression test requires a Linux display session. It opens a test 
 cargo test --release --locked edit_scroll_and_preview -- --ignored --nocapture
 ```
 
-The Rust file I/O and Markdown parser are in [src/](src/). The Qt/KDE editor and preview are in [native/](native/). For the test environment, data, and reproduction steps comparing the native preview with the earlier WebEngine version, see the [preview benchmark](benchmarks/native-preview.en.md).
+The Rust file I/O and Markdown parser are in [src/](../src/). The Qt/KDE editor and preview are in [native/](../native/). For the test environment, data, and reproduction steps comparing the native preview with the earlier WebEngine version, see the [preview benchmark](benchmarks/native-preview.en.md).
 
 ## Editor benchmarks
 
 The [Markdown preview benchmark](benchmarks/markdown-preview.en.md) measures startup, first preview, jump to end and memory across four file sizes and 11 editors. Run the command below to rebuild Fastmark and compare each size with the baseline. Historical keystroke and save measurements are in the [default-view benchmark](benchmarks/editor-benchmark.en.md).
 
 ```sh
-python scripts/bench-editors.py --editors fastmark --baseline benchmarks/render-linux
+python scripts/bench-editors.py --editors fastmark --baseline docs/benchmarks/render-linux
 ```
 
 ## Contributing
@@ -86,4 +86,4 @@ Report issues on GitHub. For preview discrepancies, include a minimal Markdown e
 
 ## License
 
-Fastmark’s code is distributed under the [MIT License](LICENSE). The bundled math fonts use the [SIL Open Font License 1.1](assets/math/OFL.txt).
+Fastmark’s code is distributed under the [MIT License](../LICENSE). The bundled math fonts use the [SIL Open Font License 1.1](../assets/math/OFL.txt).
