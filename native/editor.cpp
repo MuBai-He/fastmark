@@ -14,7 +14,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
-#include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -27,7 +26,6 @@
 #include <QStatusBar>
 #include <QTextBlock>
 #include <QToolButton>
-#include <QVBoxLayout>
 #include <QFile>
 #include <algorithm>
 
@@ -60,39 +58,6 @@ QString SourceEdit::markdownText() const {
     return document()->toRawText().replace(QChar::ParagraphSeparator, u'\n');
 }
 
-static QWidget *documentPane(QWidget *content, const QString &name, const QString &detail,
-                             QPalette::ColorRole background) {
-    auto *pane = new QWidget;
-    pane->setBackgroundRole(background);
-    pane->setAutoFillBackground(true);
-    auto *layout = new QVBoxLayout(pane);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
-    auto *header = new QHBoxLayout;
-    header->setContentsMargins(18, 5, 18, 4);
-    auto *label = new QLabel(name, pane);
-    auto *description = new QLabel(detail, pane);
-    auto font = pane->font();
-    font.setPointSizeF(qMax(9., pane->fontInfo().pointSizeF() - 1));
-    for (auto *item : {label, description}) {
-        item->setFont(font);
-        item->setForegroundRole(QPalette::Text);
-    }
-    header->addWidget(label);
-    header->addStretch();
-    header->addWidget(description);
-    layout->addLayout(header);
-    auto *rule = new QFrame(pane);
-    rule->setFixedHeight(1);
-    rule->setBackgroundRole(QPalette::Midlight);
-    rule->setAutoFillBackground(true);
-    layout->addWidget(rule);
-    layout->addWidget(content, 1);
-    content->setAccessibleName(name);
-    return pane;
-}
-
 static void addViewControls(Editor *window, QActionGroup *modes, QAction *open, QAction *save) {
 #ifdef Q_OS_MACOS
     if (QGuiApplication::platformName() == "cocoa" && window->menuBar()->isNativeMenuBar()
@@ -121,9 +86,10 @@ static void addViewControls(Editor *window, QActionGroup *modes, QAction *open, 
 Editor::Editor() {
     setAcceptDrops(true);
     resize(1100, 730);
-    splitter = new QSplitter(this);
+    auto *splitter = new QSplitter(this);
     source = new SourceEdit;
     source->setObjectName("source");
+    source->setAccessibleName(tr("Source"));
     source->setFrameShape(QFrame::NoFrame);
     auto font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     font.setPointSizeF(qMax(font.pointSizeF(), fontInfo().pointSizeF()));
@@ -133,8 +99,9 @@ Editor::Editor() {
     highlight = new KSyntaxHighlighting::SyntaxHighlighter(source->document());
     highlight->setDefinition(syntax.definitionForName("Markdown"));
     preview = new Preview([this] { return source->markdownText(); }, nullptr);
-    splitter->addWidget(documentPane(source, tr("Source"), QStringLiteral("Markdown"), QPalette::AlternateBase));
-    splitter->addWidget(documentPane(preview, tr("Preview"), tr("Typeset"), QPalette::Base));
+    preview->setAccessibleName(tr("Preview"));
+    splitter->addWidget(source);
+    splitter->addWidget(preview);
     splitter->setChildrenCollapsible(false);
     splitter->setHandleWidth(1);
     splitter->setSizes({517, 583});
@@ -280,8 +247,8 @@ void Editor::setMode(int mode) {
     modeActions->actions().at(mode)->setChecked(true);
     preview->setScrollSync(false);
     preview->setActive(mode != 0);
-    splitter->widget(0)->setVisible(mode != 2);
-    splitter->widget(1)->setVisible(mode != 0);
+    source->setVisible(mode != 2);
+    preview->setVisible(mode != 0);
     if (mode == 1 && follow) {
         preview->setScrollSync(true);
         if (fromPreview)

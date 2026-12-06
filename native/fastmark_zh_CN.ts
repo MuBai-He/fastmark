@@ -64,10 +64,6 @@
       <translation>源码</translation>
     </message>
     <message>
-      <source>Typeset</source>
-      <translation>排版</translation>
-    </message>
-    <message>
       <source>Split View</source>
       <translation>双栏</translation>
     </message>
