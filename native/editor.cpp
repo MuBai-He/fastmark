@@ -103,7 +103,6 @@ Editor::Editor() {
     splitter->addWidget(source);
     splitter->addWidget(preview);
     splitter->setChildrenCollapsible(false);
-    splitter->setHandleWidth(1);
     splitter->setSizes({517, 583});
     setCentralWidget(splitter);
     qApp->installEventFilter(this);
@@ -174,9 +173,6 @@ Editor::Editor() {
         QScopedValueRollback guard(applyingScroll, true);
         source->scrollToLine(line);
     });
-    auto *format = new QLabel(QStringLiteral("Markdown"));
-    format->setContentsMargins(8, 0, 0, 0);
-    statusBar()->addWidget(format);
     position = new QLabel;
     position->setContentsMargins(8, 0, 8, 0);
     statusBar()->addPermanentWidget(position);
